@@ -131,8 +131,6 @@
 
     const card = event.target.closest(selector);
     if (!card || !grid.contains(card)) return;
-    if(card.dataset.external === 'true' &&
-       !(typeof SeleneIntegration!=='undefined' && SeleneIntegration.canOfficialMove?.())) return;
     const rect = card.getBoundingClientRect();
 
     gesture = {
@@ -189,7 +187,7 @@
 
     if (droppedOnTarget && stillInSource && Number.isSafeInteger(requestId)) {
       document.dispatchEvent(new CustomEvent(
-        direction === 'down' ? 'selene:pallet-dropped-down' : 'selene:pallet-dropped-up',
+        direction === 'down' ? 'empilhadores:pallet-dropped-down' : 'empilhadores:pallet-dropped-up',
         { detail: { id: requestId } }
       ));
     }
