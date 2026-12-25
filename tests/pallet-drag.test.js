@@ -72,8 +72,8 @@ function createHarness() {
     constructor(type, options) { this.type = type; this.detail = options.detail; }
   }
   const logs = [];
-  document.addEventListener('selene:pallet-dropped-down', event => logs.push(['down', event.detail.id]));
-  document.addEventListener('selene:pallet-dropped-up', event => logs.push(['up', event.detail.id]));
+  document.addEventListener('empilhadores:pallet-dropped-down', event => logs.push(['down', event.detail.id]));
+  document.addEventListener('empilhadores:pallet-dropped-up', event => logs.push(['up', event.detail.id]));
   const scope = {
     document, window, CustomEvent,
     requestAnimationFrame: () => 1,
@@ -132,8 +132,8 @@ function runCase(direction, targetY, expected) {
     grid.addEventListener = (type, callback) => grid.listeners.set(type, callback);
   }
   const events = [];
-  document.addEventListener('selene:pallet-dropped-down', event => events.push(['down', event.detail.id]));
-  document.addEventListener('selene:pallet-dropped-up', event => events.push(['up', event.detail.id]));
+  document.addEventListener('empilhadores:pallet-dropped-down', event => events.push(['down', event.detail.id]));
+  document.addEventListener('empilhadores:pallet-dropped-up', event => events.push(['up', event.detail.id]));
   const window = {innerWidth:400,innerHeight:400,addEventListener() {}};
   class CustomEvent { constructor(type, opts) {this.type=type;this.detail=opts.detail;} }
   vm.runInNewContext(source, {document,window,CustomEvent,Date,Math,Number,
