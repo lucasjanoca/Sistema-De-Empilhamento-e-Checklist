@@ -6,15 +6,16 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>Site Selene 2.0 — Gestão de Paletes</title>
-  <link rel="stylesheet" href="assets/app.bundle.css?v=20260929-review2">
-  <link rel="stylesheet" href="assets/operation-focus.css">
-  <link rel="stylesheet" href="assets/pallet-drag.css?v=20261009-1">
-  <link rel="stylesheet" href="assets/pallet-details.css?v=20261009-1">
-  <link rel="stylesheet" href="assets/checklist-code.css">
+  <title>Sistema de Empilhadores — Gestão de Paletes</title>
+  <link rel="stylesheet" href="assets/app.bundle.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/operation-focus.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/pallet-drag.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/pallet-details.css?v=20261225-1">
+  <link rel="stylesheet" href="assets/checklist-code.css?v=20261225-1">
   <meta name="author" content="InfoTech.io — Desenvolvimento inicial: Lucas Janoca">
-  <meta name="application-name" content="Site Selene">
+  <meta name="application-name" content="Sistema de Empilhadores">
   <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="assets/demo.css?v=20261225-9">
 </head>
 <body>
   <div id="toast" class="toast" aria-live="polite"></div>
@@ -31,13 +32,13 @@
         </a>
       </h1>
 
-      <p class="login-subtitle">Entre com o número do crachá e sua senha.</p>
+      <p class="login-subtitle">Abrindo a demonstração…</p>
 
       <form id="loginForm" class="login-form">
         <label class="field">
           <span class="field-label">▣ Número do crachá</span>
           <input id="loginMatricula" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="username"
-                 placeholder="Ex.: 0174340" required>
+                 placeholder="Ex.: 123456" required>
         </label>
 
         <label class="field">
@@ -53,8 +54,6 @@
 
         <button class="btn btn-primary btn-full" type="submit">Entrar</button>
       </form>
-
-      <div class="demo-box security-login-note"><strong>Acesso protegido</strong><span>Entre com o número do crachá e a senha cadastrada pelo TI ou Encarregado autorizado.</span></div>
     </div>
 
     <div class="login-visual">
@@ -93,7 +92,7 @@
       <div class="sidebar-brand">
         <div class="sidebar-logo">E2</div>
         <div>
-          <strong>Site Selene 2.0</strong>
+          <strong>Empilhadores 2.0</strong>
           <small>Gestão inteligente de paletes</small>
         </div>
       </div>
@@ -460,7 +459,7 @@
                 </label>
                 <label class="field">
                   <span class="field-label">Número do crachá</span>
-                  <input id="newUserMatricula" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Ex.: 0174340" required>
+                  <input id="newUserMatricula" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Ex.: 123456" required>
                 </label>
                 <label class="field">
                   <span class="field-label">Senha inicial</span>
@@ -570,15 +569,13 @@
               <div class="environment-status-grid">
                 <div><span>Modo atual</span><b id="environmentMode">Apresentação local</b></div>
                 <div><span>Armazenamento</span><b id="storageMode">Neste navegador</b></div>
-                <div><span>Integração Selene</span><b id="integrationMode">Verificando...</b></div>
               </div>
-              <p class="settings-help">A integração de escrita com o sistema oficial permanece bloqueada até o TI validar as rotas, autenticação e parâmetros da API interna. A operação do Site Selene funciona de forma independente.</p>
+              <p class="settings-help">O sistema funciona de forma independente, com dados próprios.</p>
             </section>
             <section class="settings-block">
               <h4>Dados operacionais compartilhados</h4>
               <div class="environment-status-grid">
                 <div><span>Centralização</span><b id="centralDataMode">Verificando...</b></div>
-                <div><span>Integração oficial</span><b>Dependente do TI</b></div>
                 <div><span>Proteção de escrita</span><b>Ativada</b></div>
               </div>
               <p class="settings-help">Notebooks e tablets autenticados compartilham os dados operacionais pelo Supabase. Alterações sincronizadas ficam disponíveis nos demais aparelhos.</p>
@@ -615,72 +612,39 @@
       <!-- PAINEL TÉCNICO — SOMENTE TI -->
       <section id="view-tecnico" class="view" data-permission="technical">
         <section class="technical-hero">
-          <div><span class="production-eyebrow">ACESSO RESTRITO · TI</span><h3>Central Técnica de Integração</h3><p>Diagnóstico, sincronização, segurança e um roteiro claro para conectar o Site Selene ao ambiente da empresa.</p></div><div class="technical-lock">TI</div>
+          <div><span class="production-eyebrow">ACESSO RESTRITO · TI</span><h3>Central Técnica</h3><p>Diagnóstico, sincronização e segurança do sistema.</p></div><div class="technical-lock">TI</div>
         </section>
         <div class="technical-kpis">
           <article><span>Versão</span><b id="techVersion">2.0</b><small>build operacional</small></article>
           <article><span>Ambiente</span><b id="techProtocol">—</b><small id="techHost">—</small></article>
           <article><span>Cache do navegador</span><b id="techStorage">—</b><small>cópia local para continuidade da interface</small></article>
-          <article><span>Proteção API</span><b class="tech-safe">ATIVA</b><small>operação central ativa; integração oficial aguarda homologação</small></article>
+          <article><span>Proteção API</span><b class="tech-safe">ATIVA</b><small>operação central ativa</small></article>
         </div>
 
         <section class="panel tech-security-panel">
-          <div class="panel-header"><div><h3>Segurança da aplicação</h3><p>Proteções do Site Selene separadas da integração com os sistemas internos.</p></div><span id="techSecurityMode" class="tech-safe-pill">VERIFICANDO</span></div>
+          <div class="panel-header"><div><h3>Segurança da aplicação</h3><p>Proteções do sistema, das contas e dos dados.</p></div><span id="techSecurityMode" class="tech-safe-pill">VERIFICANDO</span></div>
           <div id="techSecurityDetails" class="security-status-grid"><article><span>Segurança</span><b>Verificando...</b><small>—</small></article></div>
-          <div class="security-architecture-note"><b>Arquitetura</b><span>Tablet / navegador → Site Selene → camada de integração no servidor → sistemas internos / coletor EXP-PIC. Credenciais críticas não ficam no tablet.</span></div>
-        </section>
-
-        <section class="panel tech-integration-wizard">
-          <div class="panel-header"><div><h3>1. Configurar leitura da Selene</h3><p>O TI pode ajustar os dados do ambiente sem editar o código-fonte.</p></div><span class="ti-only-pill">CONFIGURAÇÃO TI</span></div>
-          <div class="tech-config-grid">
-            <label><span>Servidor / API base</span><input id="techApiBase" type="text" placeholder="http://servidor-interno/api"></label>
-            <label><span>Código do grupo</span><input id="techCodGrupo" type="text" placeholder="Definir"></label>
-            <label><span>Código da empresa</span><input id="techCodEmp" type="text" placeholder="Definir"></label>
-            <label><span>Rota de leitura · pendentes</span><input id="techRoutePending" type="text" placeholder="Definir pelo TI"></label>
-            <label><span>Rota de leitura · em atendimento</span><input id="techRouteAttendance" type="text" placeholder="Definir pelo TI"></label>
-            <label><span>Atualização (segundos)</span><input id="techInterval" type="number" min="5" max="300" step="1" value="10"></label>
-            <label class="tech-switch"><input id="techIntegrationEnabled" type="checkbox" checked><span>Ativar leitura automática da Selene</span></label>
-          </div>
-          <div class="tech-wizard-actions"><button id="techSaveIntegration" class="btn btn-primary" type="button">Salvar configuração</button><button id="techTestConnection" class="btn btn-secondary" type="button">Testar conexão e leitura</button><button id="techRefreshSelene" class="btn btn-soft" type="button">Atualizar paletes agora</button></div>
-          <div id="techConnectionResult" class="tech-test-result neutral"><b>Aguardando validação.</b><small>Use “Testar conexão e leitura” após o TI informar os parâmetros do ambiente.</small></div>
+          <div class="security-architecture-note"><b>Arquitetura</b><span>Tablet / navegador → Sistema de Empilhadores → banco de dados central. Credenciais críticas não ficam no tablet.</span></div>
         </section>
 
         <div class="two-columns technical-columns">
           <section class="panel">
-            <div class="panel-header"><div><h3>2. Diagnóstico interno</h3><p>Estado do sistema, usuários, dispositivos e sincronização.</p></div><button id="techRefresh" class="btn btn-soft" type="button">Atualizar diagnóstico</button></div>
+            <div class="panel-header"><div><h3>1. Diagnóstico interno</h3><p>Estado do sistema, usuários, dispositivos e sincronização.</p></div><button id="techRefresh" class="btn btn-soft" type="button">Atualizar diagnóstico</button></div>
             <div id="techDiagnostics" class="technical-diagnostics"></div>
           </section>
           <section class="panel">
-            <div class="panel-header"><div><h3>3. Ferramentas do TI</h3><p>Ações para suporte, análise e implantação.</p></div><span class="ti-only-pill">SOMENTE TI</span></div>
+            <div class="panel-header"><div><h3>2. Ferramentas do TI</h3><p>Ações para suporte, análise e implantação.</p></div><span class="ti-only-pill">SOMENTE TI</span></div>
             <div class="panel-body technical-actions">
               <button id="techForceSync" class="btn btn-primary" type="button">Sincronizar dados do Supabase</button>
-              <button id="techCopyGuide" class="btn btn-secondary" type="button">Copiar roteiro de integração</button>
-              <button id="techDownloadMap" class="btn btn-soft" type="button">Baixar mapa de integração</button>
               <button id="techDownloadSnapshot" class="btn btn-light" type="button">Exportar snapshot técnico</button>
             </div>
           </section>
         </div>
 
-        <section class="panel tech-guide-panel">
-          <div class="panel-header"><div><h3>4. Integração com o sistema oficial</h3><p>A operação do Site Selene já é centralizada. Esta etapa serve apenas para conectar leitura/escrita à API corporativa quando o TI fornecer os dados oficiais.</p></div><span class="tech-safe-pill">ESCRITA PROTEGIDA</span></div>
-          <div class="tech-guide-layout">
-            <ol class="tech-checklist">
-              <li><b>Validar acesso à API</b><span>Confirmar servidor, grupo e empresa e executar a validação de leitura acima.</span></li>
-              <li><b>Confirmar autenticação</b><span>Descobrir se o login atual gera cookie/sessão que precisa ser enviado nas chamadas da API.</span></li>
-              <li><b>Confirmar escrita oficial</b><span>Registrar a rota e os parâmetros aprovados pelo TI para descer e subir um palete.</span></li>
-              <li><b>Mapear source e target</b><span>Documentar os valores exatos para cada movimento e cada estado.</span></li>
-              <li><b>Validar PIC</b><span>Identificar e homologar a fonte/coletor oficial do EXP-PIC.</span></li>
-              <li><b>Validação controlada</b><span>Executar a primeira escrita somente após homologação e acompanhamento do TI.</span></li>
-            </ol>
-            <pre id="techIntegrationGuide" class="technical-code tech-guide-code"></pre>
-          </div>
-        </section>
-
         <section class="panel tech-notes-panel">
-          <div class="panel-header"><div><h3>5. Anotações do TI</h3><p>Espaço para registrar o que falta descobrir, decisões da reunião e instruções de implantação.</p></div><button id="techSaveNotes" class="btn btn-primary" type="button">Salvar anotações</button></div>
-          <div class="panel-body"><textarea id="techIntegrationNotes" class="tech-notes-textarea" rows="7" placeholder="Ex.: registrar parâmetros aprovados, origem do EXP-PIC e servidor definido para produção..."></textarea></div>
+          <div class="panel-header"><div><h3>3. Anotações do TI</h3><p>Espaço para registrar decisões e instruções de implantação.</p></div><button id="techSaveNotes" class="btn btn-primary" type="button">Salvar anotações</button></div>
+          <div class="panel-body"><textarea id="techIntegrationNotes" class="tech-notes-textarea" rows="7" placeholder="Ex.: decisões da reunião, equipamentos novos e próximos passos..."></textarea></div>
         </section>
-        <section class="panel technical-map-panel"><div class="panel-header"><div><h3>Mapa técnico atual</h3><p>Rotas conhecidas, parâmetros e trava de segurança.</p></div></div><pre id="techIntegrationMap" class="technical-code"></pre></section>
       </section>
 
       <!-- AUDITORIA -->
@@ -810,12 +774,12 @@
       <div class="dialog-actions"><button id="tabletCancelButton" class="btn btn-light hidden" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Confirmar equipamento</button></div>
     </form>
   </dialog>
-  <script src="../shared/supabase-accounts.js?v=20260929-review2"></script>
-  <script src="../shared/access-code.js?v=20260926-1"></script>
-  <script src="assets/app.bundle.js?v=20261009-lan1"></script>
-  <script src="assets/operation-focus.js"></script>
-  <script src="assets/pallet-drag.js?v=20261009-2"></script>
-  <script src="assets/pallet-details.js?v=20261009-official1"></script>
-  <script src="assets/checklist-code.js"></script>
+  <script src="assets/demo.js?v=20261225-9"></script>
+  <script src="../shared/access-code.js?v=20261225-1"></script>
+  <script src="assets/app.bundle.js?v=20261225-3"></script>
+  <script src="assets/operation-focus.js?v=20261225-1"></script>
+  <script src="assets/pallet-drag.js?v=20261225-1"></script>
+  <script src="assets/pallet-details.js?v=20261225-1"></script>
+  <script src="assets/checklist-code.js?v=20261225-1"></script>
 </body>
 </html>
