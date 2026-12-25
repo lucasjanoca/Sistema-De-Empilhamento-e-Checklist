@@ -246,8 +246,8 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 function uid(prefix='id'){return prefix+'_'+Date.now()+'_'+Math.random().toString(16).slice(2)}
 
 let users=[
-  {id:'u1',name:'Lucas',username:'Lucas',password:'lucas123',role:'adm',active:true},
-  {id:'u2',name:'Igor',username:'Igor',password:'igor123',role:'emp',active:true}
+  {id:'u1',name:'Lucas',username:'Lucas',role:'adm',active:true},
+  {id:'u2',name:'Igor',username:'Igor',role:'emp',active:true}
 ];
 let equipment=[
   {id:'bat01',code:'BAT-01',name:'Bateria 01',type:'bateria',status:'ok',water:'Cheio',liters:'2,5',operator:'Igor',obs:'Abastecimento concluído, conectores em boas condições.',lastCheck:'2026-09-01T01:50:00',active:true},
