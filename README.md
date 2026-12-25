@@ -1,20 +1,14 @@
 # Sistema de Empilhadores e Checklist — InfoTech.io
 
-Interface de operação de paletes, com login, seleção de equipamento, corredores, dashboard, histórico e integração com o Checklist.
+Produto próprio da InfoTech.io para gestão de paletes: equipamentos, corredores, painel, requisições, histórico, auditoria e Checklist.
 
-**Instalação no PC:** consulte [GUIA-IMPLANTACAO.md](GUIA-IMPLANTACAO.md) e execute **INICIAR-SISTEMA.bat**.
+## Endereços
 
-## Integração com a Selene
+- [Paletes](https://infotech-io.com.br/sistemas/empilhadores/)
+- [Checklist](https://infotech-io.com.br/sistemas/checklist/)
 
-A leitura de requisições é feita a partir das consultas oficiais de pendentes e em atendimento, quando o computador consegue acessar a API na rede interna. Nenhum palete fictício é inserido para completar o painel.
+## Como funciona
 
-A versão para implantação **não utiliza movimentos de simulação**. Uma descida/subida só será aceita após configuração do **adaptador de escrita oficial privado**, validação do estado do palete e confirmação posterior pela API.
+O sistema abre direto, sem crachá e sem senha, com dados inventados. `empilhadores/assets/demo.js` guarda tudo na memória da página: nenhuma chamada é feita ao servidor e tudo volta ao início ao recarregar.
 
-**Ainda não temos o contrato e o endpoint de escrita oficial da Selene. Sem eles, os movimentos permanecem bloqueados e o site não substitui o sistema corporativo.** O [guia](GUIA-IMPLANTACAO.md) detalha os requisitos exatos para concluir isso de forma segura e implantar por HTTPS nos tablets.
-
-## Links
-
-- [Sistema de Empilhadores (interface pública)](https://lucasjanoca.github.io/Sistema-De-Empilhamento-e-Checklist/empilhadores/)
-- [Checklist](https://lucasjanoca.github.io/Sistema-De-Empilhamento-e-Checklist/checklist/)
-
-A hospedagem estática em GitHub Pages não possui acesso automático à API da rede interna.
+`shared/supabase-accounts.js` guarda a ligação com o servidor para quando um cliente contratar a operação real. As páginas publicadas não carregam esse arquivo.
