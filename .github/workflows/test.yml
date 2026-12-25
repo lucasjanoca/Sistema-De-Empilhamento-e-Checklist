@@ -21,6 +21,8 @@ jobs:
           node --check tests/pallet-drag.test.js
           node --check tests/pallet-details.test.js
           node --check tests/pallet-pending.test.js
+      - name: Testar sincronização entre PC e tablet com concorrência
+        run: node --test tests/central-sync-race.test.js
       - name: Simular o movimento com mouse
         run: node tests/pallet-drag.test.js
       - name: Testar histórico e controle de acesso
