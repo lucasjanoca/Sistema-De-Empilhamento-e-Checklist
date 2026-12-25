@@ -17,7 +17,7 @@ for path in public.rglob("*"):
     content = path.read_text(encoding="utf-8")
     for pattern in [
         r"localStorage",
-        r"lucas123|igor123",
+        r"""(?:password|senha)\s*:\s*['"][^'"]+['"]""",
         r"BEGIN .*PRIVATE KEY",
         r"postgresql(?:\+psycopg)?://",
         r"\b(?:DATABASE_URL|SESSION_SECRET|service_role)\b",
