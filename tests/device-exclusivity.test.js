@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-// Exercita o TabletManager REAL, sem acessar Supabase ou a rede da empresa.
+// Exercita o TabletManager REAL, sem acessar Supabase nem outros servidores.
 const bundle = fs.readFileSync('empilhadores/assets/app.bundle.js', 'utf8');
 const start = bundle.indexOf('const TabletManager = (() => {');
 const end = bundle.indexOf('const Permissions = (() => {', start);
@@ -177,4 +177,15 @@ test('modo local preserva bloqueio de ocupação ativa, sem fingir garantia remo
   assert.equal(await client.manager.select(device.name),false);
   assert.equal(client.tablet,null);
   assert.match(client.errors.join(' '),/em uso por/i);
+});
+
+test('queda de rede dentro do prazo mantém o equipamento; depois do prazo, solta', async ()=>{
+  const backend=makeBackend(),client=makeClient('111111',backend);
+  await client.manager.select(device.name);
+  backend.renewDevice=async()=>{throw new Error('sem rede');};
+  await client.manager.heartbeat();
+  assert.ok(client.tablet?.leaseId);
+  client.tablet.expiresAt=Date.now()-1;
+  await client.manager.heartbeat();
+  assert.equal(client.tablet,null);
 });

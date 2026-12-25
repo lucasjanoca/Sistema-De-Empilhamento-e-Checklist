@@ -4,6 +4,9 @@
   const SUPABASE_URL='https://yncspxfsvlqdnodlsosb.supabase.co';
   const PUBLISHABLE_KEY='sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN';
   const EMP_API=SUPABASE_URL+'/functions/v1/empilhadores-api';
+  // Reserva de equipamentos e cadastro de contas ficam em uma função própria.
+  const DEVICE_API=SUPABASE_URL+'/functions/v1/empilhadores-equipamentos';
+  const DEVICE_ACTIONS=new Set(['device-claim','device-renew','device-release','create-user']);
   const CHECKLIST_API=SUPABASE_URL+'/functions/v1/checklist-api';
   const SESSION_KEY='infotech_emp_supabase_session_v1';
   const CHECKLIST_SESSION_KEY='infotech_checklist_session_v1';
@@ -17,7 +20,7 @@
   }
   function emailFor(matricula){
     const m=normalizeMatricula(matricula);
-    return m ? m+'@empilhadores.selene.local' : '';
+    return m ? m+'@empilhadores.infotech-io.com.br' : '';
   }
   function toAuthPassword(value){
     const raw=String(value||'');
@@ -84,7 +87,7 @@
   }
   async function invokeEmp(action,payload={},retry=true){
     const current=await ensureSession();
-    const response=await fetch(EMP_API,{
+    const response=await fetch(DEVICE_ACTIONS.has(action)?DEVICE_API:EMP_API,{
       method:'POST',
       headers:authHeaders({Authorization:'Bearer '+current.access_token}),
       body:JSON.stringify({action,...payload}),
@@ -167,10 +170,7 @@
   async function deleteUser(matricula){return invokeEmp('delete-user',{matricula})}
   async function getOperationalState(){return invokeEmp('state-get')}
   async function saveOperationalState(snapshot,expectedRevision=null){return invokeEmp('state-save',{snapshot,expectedRevision})}
-  // CONTRATO PENDENTE DE IMPLEMENTAÇÃO NA EDGE FUNCTION:
-  // device-claim, device-renew e device-release devem usar uma transação
-  // atômica por equipamento, com usuário derivado do JWT (nunca do payload).
-  // Se não existirem, a interface recusa a seleção em vez de fingir exclusividade.
+  // O servidor decide quem está com cada equipamento; o navegador nunca decide sozinho.
   async function claimDevice({deviceId,previousDeviceId='',previousLeaseId=''}) {
     return invokeEmp('device-claim',{deviceId:String(deviceId),previousDeviceId:String(previousDeviceId),previousLeaseId:String(previousLeaseId)});
   }
