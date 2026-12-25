@@ -6,3 +6,5 @@
 .demo-bar a.demo-cta{background:#fff;border-color:#fff;color:#073b2d}
 .demo-mode #centralSyncBadge{display:none}
 body.operation-focus-mode .demo-bar{display:none}
+
+.demo-mode #loginView{display:none!important}
