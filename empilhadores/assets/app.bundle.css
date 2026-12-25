@@ -287,7 +287,7 @@ margin-left:auto;
 display:flex;align-items:center;gap:8px;
 }
 .current-user{font-size:10px;color:var(--muted);font-weight:700}
-.shift-button{
+.request-session-button{
 border:1px solid #cde5db;
 border-radius:99px;
 padding:10px 13px;
@@ -295,7 +295,7 @@ color:var(--green);
 background:#eaf7f1;
 font-weight:750;
 }
-.shift-button.inactive{
+.request-session-button.inactive{
 color:#76837e;background:#f1f3f2;border-color:var(--line);
 }
 .view{display:none;padding:22px}
@@ -567,96 +567,6 @@ border-radius:9px;
 background:#f6f9f7;
 }
 .corridor-options input{width:auto}
-.current-shift{
-padding:7px 9px;
-border-radius:999px;
-background:#eef8f4;
-color:var(--green);
-border:1px solid #cde5db;
-font-size:9px;
-font-weight:800;
-white-space:nowrap;
-}
-.shift-select-dialog{
-width:min(620px,calc(100% - 30px));
-}
-.shift-select-dialog::backdrop{
-background:rgba(5,35,27,.76);
-backdrop-filter:blur(4px);
-}
-.shift-dialog-header{
-padding-bottom:5px;
-}
-.shift-dialog-header h3{
-margin:5px 0 6px;
-font-size:24px;
-}
-.shift-dialog-header p{
-margin:0;
-color:var(--muted);
-font-size:12px;
-}
-.shift-dialog-eyebrow{
-color:var(--green);
-font-size:10px;
-font-weight:900;
-letter-spacing:1px;
-}
-.shift-options{
-display:grid;
-grid-template-columns:1fr 1fr;
-gap:11px;
-}
-.shift-option{
-position:relative;
-display:grid;
-grid-template-columns:auto 1fr;
-gap:11px;
-align-items:center;
-padding:15px;
-border:1px solid var(--line);
-border-radius:14px;
-background:#f8fbf9;
-cursor:pointer;
-transition:.18s;
-}
-.shift-option:hover{
-transform:translateY(-2px);
-border-color:#9fcfbd;
-background:#eef9f4;
-}
-.shift-option input{
-position:absolute;
-opacity:0;
-pointer-events:none;
-}
-.shift-option:has(input:checked){
-border-color:var(--green);
-background:linear-gradient(145deg,#e9f7f1,#d8efe6);
-box-shadow:0 0 0 3px rgba(15,107,82,.09);
-}
-.shift-option-icon{
-width:42px;
-height:42px;
-display:grid;
-place-items:center;
-border-radius:12px;
-background:#fff;
-border:1px solid var(--line);
-font-size:20px;
-}
-.shift-option-content b,
-.shift-option-content small{
-display:block;
-}
-.shift-option-content b{
-font-size:13px;
-}
-.shift-option-content small{
-margin-top:4px;
-color:var(--muted);
-font-size:10px;
-}
 .pallet-card.waiting{
 position:relative;
 overflow:hidden;
@@ -1069,13 +979,7 @@ font-size:19px;
 .user-card-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 .user-card-actions .btn{font-size:9px;padding:8px 10px}
 .user-card-actions button:disabled{opacity:.45;cursor:not-allowed}
-.selene-badge{margin-left:auto;max-width:360px;padding:7px 11px;border-radius:999px;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
-.selene-online{background:#dcfce7;color:#166534;border-color:#86efac}
-.selene-offline{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
-.selene-checking{background:#e0f2fe;color:#075985;border-color:#7dd3fc}
-.selene-off{background:#f3f4f6;color:#4b5563;border-color:#d1d5db}
 .pallet-card[data-external="true"]{outline:2px solid rgba(14,165,233,.25)}
-@media(max-width:700px){.selene-badge{max-width:175px;font-size:.68rem;padding:6px 8px}}
 .history-search{display:flex;align-items:center;gap:8px;min-width:min(430px,100%);padding:9px 12px;border:1px solid var(--line,#dbe4ee);border-radius:12px;background:#fff;color:#64748b}
 .history-search input{width:100%;border:0;outline:0;background:transparent;font:inherit;color:#0f172a}
 .floor-footer{align-items:flex-end;gap:8px;flex-wrap:wrap}
@@ -1261,8 +1165,6 @@ border-radius:13px;
 .topbar-actions .btn span{display:none}
 }
 @media(max-width:650px){
-.shift-options{grid-template-columns:1fr}
-.current-shift{display:none}
 }
 @media(max-width:900px){
 .request-layout{grid-template-columns:1fr}
@@ -1321,7 +1223,7 @@ border-radius:13px;
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
-/* Site Selene 2.0 — alertas e permissões finais */
+/* Sistema de Empilhadores 2.0 — alertas e permissões finais */
 .dialog-toast{
   display:none;
   position:relative;
@@ -1346,7 +1248,7 @@ border-radius:13px;
 .pallet-card.pic.hazard-blink::before{content:"!";background:#e01818}
 
 
-/* Site Selene 2.0 FINAL — EXP-PIC é prioridade visual imediata. */
+/* Sistema de Empilhadores 2.0 FINAL — EXP-PIC é prioridade visual imediata. */
 .pallet-card.pic{animation:hazardRedPeripheralPic .82s ease-in-out infinite!important;position:relative;isolation:isolate}
 .pallet-card.pic::before{
   content:"!";position:absolute;right:8px;top:8px;z-index:4;width:25px;height:25px;border-radius:50%;
@@ -1357,3 +1259,12 @@ border-radius:13px;
   .pallet-card.pic{animation:none!important;outline:4px solid #e01818!important;box-shadow:0 0 0 7px rgba(224,24,24,.22),0 12px 28px rgba(91,40,148,.34)!important}
   .pallet-card.pic::before{animation:none!important;box-shadow:0 0 0 7px rgba(224,24,24,.22)}
 }
+
+.history-event-badge{display:inline-flex;align-items:center;padding:4px 7px;border-radius:999px;font-size:8px;font-weight:900;white-space:nowrap}
+.history-event-badge.down{background:#e9f2ff;color:#2d68b4}
+.history-event-badge.up{background:#e5f7ef;color:#237254}
+.history-event-badge.cancel{background:#fff0ef;color:#9a4941}
+.history-event-badge.release{background:#fff7da;color:#7b620d}
+.history-event-badge.request{background:#f0eafb;color:#654c96}
+.history-event-badge.event{background:#eef2f0;color:#53635d}
+.history-event-detail{display:block;margin-top:4px;color:var(--muted);font-size:8px;line-height:1.35}

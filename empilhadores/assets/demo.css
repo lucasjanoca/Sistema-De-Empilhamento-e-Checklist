@@ -1,0 +1,10 @@
+/* Entrada e faixa da demonstração */
+.demo-entry{display:flex;align-items:center;justify-content:center;max-width:430px;margin-top:12px;text-decoration:none}
+.demo-bar{position:relative;z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;padding:7px 16px;background:#17201d;color:#fff;font-size:13px;font-weight:700}
+.demo-bar nav{display:flex;flex-wrap:wrap;gap:8px}
+.demo-bar a{display:inline-flex;align-items:center;min-height:36px;padding:0 13px;border:1px solid #6f8a80;border-radius:9px;color:#fff;text-decoration:none}
+.demo-bar a.demo-cta{background:#fff;border-color:#fff;color:#073b2d}
+.demo-mode #centralSyncBadge{display:none}
+body.operation-focus-mode .demo-bar{display:none}
+
+.demo-mode #loginView{display:none!important}
