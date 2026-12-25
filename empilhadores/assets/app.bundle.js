@@ -10,7 +10,7 @@ const AppState = (() => {
     encarregado:{label:'Encarregado', short:'ENC'},
     empilhador:{label:'Emp', short:'EMP'}
   });
-  const defaultUsers = [];
+  const defaultUsers = []; // contas ficam no servidor, nunca no código público
   async function sha256Hex(value){
     const bytes = new TextEncoder().encode(String(value || ''));
     if(!globalThis.crypto?.subtle) throw new Error('Seu navegador não oferece o recurso de segurança necessário. Use o Google Chrome atualizado.');
@@ -20,7 +20,7 @@ const AppState = (() => {
   function parseStored(keys){
     for(const key of keys){
       try{
-        const raw = localStorage.getItem(key);
+        const raw = EmpMode.storage.getItem(key);
         if(raw) return JSON.parse(raw);
       }catch(error){
         console.warn(`Não foi possível ler ${key}:`, error);
@@ -51,7 +51,7 @@ const AppState = (() => {
     document.dispatchEvent(new CustomEvent(name, {detail}));
   }
   function saveUsers(options={}){
-    try{ localStorage.setItem(USERS_KEY, JSON.stringify(users)); }catch{}
+    try{ EmpMode.storage.setItem(USERS_KEY, JSON.stringify(users)); }catch{}
     if(!options.silent){
       touch();
       dispatch('app:users-changed');
@@ -209,7 +209,7 @@ const AppState = (() => {
     const saved = parseStored([STORAGE_KEY, ...LEGACY_STATE_KEYS]);
     return normalizeData(saved);
   }
-  const hadStoredState = [STORAGE_KEY, ...LEGACY_STATE_KEYS].some(key=>{try{return Boolean(localStorage.getItem(key));}catch{return false;}});
+  const hadStoredState = [STORAGE_KEY, ...LEGACY_STATE_KEYS].some(key=>{try{return Boolean(EmpMode.storage.getItem(key));}catch{return false;}});
   let data = load();
   let currentUser = loadSession();
   let currentTablet = loadTabletSession();
@@ -219,7 +219,7 @@ const AppState = (() => {
   }
   function save(options={}){
     if(!options.preserveTimestamp) touch();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    EmpMode.storage.setItem(STORAGE_KEY, JSON.stringify(data));
     if(!options.silent){
       dispatch('app:data-changed', {source:options.source || 'local'});
       dispatch('app:state-saved', {source:options.source || 'local'});
@@ -231,7 +231,7 @@ const AppState = (() => {
   }
   function loadSession(){
     try{
-      const user = JSON.parse(sessionStorage.getItem(SESSION_KEY));
+      const user = JSON.parse(EmpMode.session.getItem(SESSION_KEY));
       return user && user.matricula ? user : null;
     }catch{
       return null;
@@ -239,11 +239,11 @@ const AppState = (() => {
   }
   function setUser(user){
     currentUser = user;
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    EmpMode.session.setItem(SESSION_KEY, JSON.stringify(user));
   }
   function loadTabletSession(){
     try{
-      const tablet = JSON.parse(sessionStorage.getItem(TABLET_SESSION_KEY));
+      const tablet = JSON.parse(EmpMode.session.getItem(TABLET_SESSION_KEY));
       return tablet && tablet.id ? tablet : null;
     }catch{
       return null;
@@ -251,16 +251,16 @@ const AppState = (() => {
   }
   function setTablet(tablet){
     currentTablet = tablet;
-    if(tablet) sessionStorage.setItem(TABLET_SESSION_KEY, JSON.stringify(tablet));
-    else sessionStorage.removeItem(TABLET_SESSION_KEY);
+    if(tablet) EmpMode.session.setItem(TABLET_SESSION_KEY, JSON.stringify(tablet));
+    else EmpMode.session.removeItem(TABLET_SESSION_KEY);
   }
   function clearTablet(){
     currentTablet = null;
-    sessionStorage.removeItem(TABLET_SESSION_KEY);
+    EmpMode.session.removeItem(TABLET_SESSION_KEY);
   }
   function clearUser(){
     currentUser = null;
-    sessionStorage.removeItem(SESSION_KEY);
+    EmpMode.session.removeItem(SESSION_KEY);
   }
   function addAudit(action, details='', options={}){
     const actor = options.actor || currentUser || {nome:'Sistema', matricula:'sistema', role:'sistema'};
@@ -341,7 +341,7 @@ const AppState = (() => {
       data.selectedCorridors=localSelectedCorridors.filter(item=>corridors.includes(item));
       if(!data.selectedCorridors.includes('RECEB')) data.selectedCorridors.push('RECEB');
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    EmpMode.storage.setItem(STORAGE_KEY, JSON.stringify(data));
     if(!options.silent){
       dispatch('app:data-changed', {source:options.source || 'import'});
       dispatch('app:users-changed');
@@ -387,11 +387,11 @@ const AppState = (() => {
   };
 })();;
 const SecurityApi=(()=>{
-  const BASE='/api/site-selene';
-  let available=false,csrf=sessionStorage.getItem('site_selene_csrf')||'',sessionUser=null;
+  const BASE='/api/empilhadores';
+  let available=false,csrf=EmpMode.session.getItem('empilhadores_csrf')||'',sessionUser=null;
 
   function accountCloud(){
-    return location.protocol!=='file:' && !available && !!globalThis.InfoTechSupabaseAccounts;
+    return !EmpMode.local && !available && !!globalThis.InfoTechSupabaseAccounts;
   }
 
   async function raw(path='',options={}){
@@ -401,7 +401,7 @@ const SecurityApi=(()=>{
     const r=await fetch(`${BASE}${path}`,{cache:'no-store',credentials:'same-origin',...options,headers});
     let p=null;try{p=await r.json();}catch{}
     if(r.status===401){
-      const had=!!sessionUser;sessionUser=null;csrf='';sessionStorage.removeItem('site_selene_csrf');
+      const had=!!sessionUser;sessionUser=null;csrf='';EmpMode.session.removeItem('empilhadores_csrf');
       if(had)document.dispatchEvent(new CustomEvent('security:expired'));
     }
     if(!r.ok){const e=new Error(p?.message||`HTTP ${r.status}`);e.status=r.status;e.payload=p;throw e;}
@@ -409,13 +409,13 @@ const SecurityApi=(()=>{
   }
 
   async function init(){
-    if(location.protocol==='file:'){available=false;return;}
+    if(EmpMode.local){available=false;return;}
     try{available=!!(await raw('/status'))?.ok;}catch{available=false;}
     if(available){
       try{
         const me=await raw('/auth/me');
         sessionUser=me.user;csrf=me.csrfToken||'';
-        if(csrf)sessionStorage.setItem('site_selene_csrf',csrf);
+        if(csrf)EmpMode.session.setItem('empilhadores_csrf',csrf);
       }catch(e){if(e.status!==401)console.warn(e);}
       return;
     }
@@ -435,7 +435,7 @@ const SecurityApi=(()=>{
       return r;
     }
     const r=await raw('/auth/login',{method:'POST',body:JSON.stringify({matricula,senha})});
-    sessionUser=r.user;csrf=r.csrfToken||'';sessionStorage.setItem('site_selene_csrf',csrf);
+    sessionUser=r.user;csrf=r.csrfToken||'';EmpMode.session.setItem('empilhadores_csrf',csrf);
     document.dispatchEvent(new CustomEvent('security:login',{detail:{user:sessionUser}}));
     return r;
   }
@@ -446,10 +446,10 @@ const SecurityApi=(()=>{
     }else if(available){
       try{await raw('/auth/logout',{method:'POST',body:'{}'});}catch{}
     }
-    sessionUser=null;csrf='';sessionStorage.removeItem('site_selene_csrf');
+    sessionUser=null;csrf='';EmpMode.session.removeItem('empilhadores_csrf');
   }
 
-  function server(){return location.protocol!=='file:'&&available;}
+  function server(){return !EmpMode.local&&available;}
 
   async function loadUsers(){
     if(accountCloud()){
@@ -1110,7 +1110,7 @@ const Auth=(()=>{
       }
       TabletManager.releaseCurrent('logout');
       if(!SecurityApi.isServerMode()&&!SecurityApi.isAccountCloud())AppState.addAudit('Logout realizado','Sessão encerrada.',{category:'acesso'});
-      await SecurityApi.logout();AppState.clearUser();AppState.clearTablet();location.reload();
+      await SecurityApi.logout();AppState.clearUser();AppState.clearTablet();EmpMode.exit();
     });
   }
   return{init,finishLogin:finish};
@@ -1237,8 +1237,6 @@ const Operation = (() => {
     return formatDurationSeconds(Math.floor(floorElapsedMs(request) / 1000));
   }
   function unlockDueFloorRequests(){
-    // A aplicação não altera a liberação de requisições oficiais em modo leitura.
-    return false;
     const data = AppState.getData();
     let changed = false;
     data.requests.forEach(request => {
@@ -1266,8 +1264,7 @@ const Operation = (() => {
     const data=AppState.getData();
     const query=UI.$('searchInput').value.toLowerCase().trim();
     const status=UI.$('statusFilter').value;
-    // Nunca misturar itens manuais/localStorage/Supabase com paletes oficiais.
-    return SeleneIntegration.currentRequests().filter(request =>
+    return PalletSource.currentRequests().filter(request =>
       data.selectedCorridors.includes(request.corridor) &&
       (!query || (String(request.address)+' '+String(request.operator)).toLowerCase().includes(query)) &&
       (status === 'all' || request.status === status || pendingMovements.has(request.id) || ['lowering','returning'].includes(request.status))
@@ -1277,8 +1274,6 @@ const Operation = (() => {
     return request.isPic ? '<span class="pic-badge">EXP-PIC</span><div class="pic-message">⚠ Avisar armazenista</div>' : '';
   }
   function handlerMarkup(request){
-    if(request.external)
-      return '<small class="handler-info">Requisição oficial da Selene</small>';
     if(!request.lastHandledByName) return '';
     const tablet = request.lastHandledTablet ? ` · ${request.lastHandledTablet}` : '';
     return `<small class="handler-info">Último: ${request.lastHandledByName}${tablet}</small>`;
@@ -1288,7 +1283,7 @@ const Operation = (() => {
     const hazardActive = alertDue;
     const statusLabel = request.isPic ? 'EXP-PIC' : (alertDue ? '⚠ ALERTA · +10 min' : 'Aguardando');
     return `
-      <button class="pallet-card waiting wait-normal ${request.isPic ? 'pic' : ''} ${hazardActive ? 'hazard-blink' : ''}" data-id="${request.id}" data-external="${request.external ? 'true' : 'false'}">
+      <button class="pallet-card waiting wait-normal ${request.isPic ? 'pic' : ''} ${hazardActive ? 'hazard-blink' : ''}" data-id="${request.id}">
         <div>
           <div class="pallet-title-line"><b>${request.address}</b>${request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : ''}</div>
           <small>${request.operator}${request.originRequestNumber ? ` · ${request.originRequestNumber}` : ''}</small>
@@ -1316,14 +1311,10 @@ const Operation = (() => {
     const picOverdue = picReturnOverdue(request);
     if(request.status === 'floor'){
       const privileged = ['encarregado','ti'].includes(AppState.getUser()?.role);
-      hint = request.external
-        ? 'Não liberado pela Selene · subida de teste bloqueada'
-        : privileged
+      hint = privileged
           ? `Clique para liberar · automático em ${floorUnlockClock(request)}`
           : `Liberação automática em ${floorUnlockClock(request)}`;
-      timing = request.external
-        ? '<time class="floor-time">Aguardando liberação oficial</time>'
-        : `<time class="floor-time" data-floor-time-id="${request.id}">Baixado há ${floorElapsedClock(request)}</time>`;
+      timing = `<time class="floor-time" data-floor-time-id="${request.id}">Baixado há ${floorElapsedClock(request)}</time>`;
     }
     if(request.status === 'ready'){
       if(request.isPic){
@@ -1332,11 +1323,11 @@ const Operation = (() => {
       }else{
         hint = 'Detalhes · arraste ↑';
         const manualLabel=manualUnlockLabel(request);
-        timing = request.external ? '<time class="floor-time ready-time">Liberado pela Selene</time>' : `<time class="floor-time ready-time ${manualLabel ? 'manual-release' : ''}">${manualLabel || 'Liberado automaticamente · 1h30 concluída'}</time>`;
+        timing = `<time class="floor-time ready-time ${manualLabel ? 'manual-release' : ''}">${manualLabel || 'Liberado automaticamente · 1h30 concluída'}</time>`;
       }
     }
     return `
-      <button class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''} ${picOverdue ? 'pic-overdue hazard-blink' : ''}" data-id="${request.id}" data-external="${request.external ? 'true' : 'false'}">
+      <button class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''} ${picOverdue ? 'pic-overdue hazard-blink' : ''}" data-id="${request.id}">
         <div>
           <div class="pallet-title-line"><b>${request.address}</b>${request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : ''}</div>
           <small>${request.operator}${request.originRequestNumber ? ` · ${request.originRequestNumber}` : ''}</small>
@@ -1350,7 +1341,7 @@ const Operation = (() => {
   function movingCard(request){
     const lowering = request.status === 'lowering';
     return `
-      <article class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''}" data-id="${request.id}" data-external="${request.external ? 'true' : 'false'}">
+      <article class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''}" data-id="${request.id}">
         <div>
           <div class="pallet-title-line"><b>${request.address}</b>${request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : ''}</div>
           <small>${request.operator}${request.originRequestNumber ? ` · ${request.originRequestNumber}` : ''}</small>
@@ -1404,7 +1395,6 @@ const Operation = (() => {
   }
 
   function renderRequests(){
-    // Não transformar status oficial com relógios locais.
     const list = visibleRequests();
     const boardFor = request => {
       const pending = pendingMovements.get(request.id);
@@ -1421,12 +1411,10 @@ const Operation = (() => {
       const pending = pendingMovements.get(request.id);
       return pending ? pendingMovementCard(request,pending) : cardTemplate(request);
     };
-    const officialTotal=SeleneIntegration.currentRequests().length;
-    const empty = !SeleneIntegration.hasLiveData()
-      ? 'Sem consulta à Selene. Paletes de teste e registros locais estão ocultos.'
-      : officialTotal>0 && list.length===0
-        ? 'A Selene enviou '+officialTotal+' palete(s), mas os filtros ou corredores selecionados estão ocultando todos.'
-        : 'Nenhum palete oficial nesta seleção.';
+    const total=PalletSource.currentRequests().length;
+    const empty = total>0 && list.length===0
+      ? 'Há '+total+' palete(s) na operação, mas os filtros ou corredores selecionados estão ocultando todos.'
+      : 'Nenhum palete nesta seleção.';
     UI.$('topGrid').innerHTML = top.length
       ? top.map(display).join('')
       : '<div class="empty">'+empty+'</div>';
@@ -1442,7 +1430,7 @@ const Operation = (() => {
       renderAll();
       return;
     }
-    const data = {requests:SeleneIntegration.currentRequests()};
+    const data = {requests:PalletSource.currentRequests()};
     document.querySelectorAll('[data-elapsed-id]').forEach(element => {
       const request = data.requests.find(r => r.id === Number(element.dataset.elapsedId));
       if(!request) return;
@@ -1480,36 +1468,11 @@ const Operation = (() => {
   function moveRequest(id){
     const data=AppState.getData();
     const user=AppState.getUser();
-    const request=data.requests.find(r=>r.id===id) || SeleneIntegration.currentRequests().find(r=>r.id===id);
+    const request=data.requests.find(r=>r.id===id) || PalletSource.currentRequests().find(r=>r.id===id);
     if(!request || !user)return;
 
     if(!Permissions.can('operate',user)){
       UI.toast('Seu perfil não possui permissão para movimentar paletes.');
-      return;
-    }
-
-    if(request.external){
-      if(!SeleneIntegration.canOfficialMove()){
-        UI.toast('Movimentação indisponível: falta configurar a escrita oficial da Selene no servidor.');
-        return;
-      }
-      if(['lowering','returning'].includes(request.status)){
-        UI.toast('Cancelamento oficial não configurado. Confira a requisição no sistema original.');
-        return;
-      }
-      if(['waiting','ready'].includes(request.status)){
-        const direction=request.status==='waiting'?'down':'up';
-        if(pendingMovements.has(id))return;
-        pendingMovements.set(id,direction);
-        renderRequests();
-        focusPendingMovement(id,direction);
-        SeleneIntegration.officialAction(id,direction).finally(()=>{
-          pendingMovements.delete(id);
-          renderRequests();
-        });
-      }else{
-        UI.toast('Palete não liberado para movimentação nesta situação oficial.');
-      }
       return;
     }
 
@@ -1798,7 +1761,7 @@ const Operation = (() => {
         request.address,
         request.isPic
           ? 'EXP-PIC desceu e foi liberado imediatamente para subir'
-          : 'Palet desceu e foi confirmado pelo Site Selene',
+          : 'Palet desceu e foi confirmado pelo sistema',
         'down',
         {
           requestNumber:movementRequestNumber,
@@ -1847,7 +1810,7 @@ const Operation = (() => {
 
       addHistory(
         request.address,
-        'Palet subiu e movimentação foi concluída pelo Site Selene',
+        'Palet subiu e movimentação foi concluída pelo sistema',
         'up',
         {
           requestNumber:movementRequestNumber,
@@ -1875,8 +1838,6 @@ const Operation = (() => {
   }
 
   function requestPallet(address,operator,options={}){
-    UI.toast('Solicitações manuais desativadas: somente paletes reais da Selene.');
-    return false;
     if(!Permissions.can('requestPallet')){
       UI.toast('Seu perfil não possui permissão para pedir paletes.');
       return false;
@@ -2100,7 +2061,7 @@ const Operation = (() => {
   }
   function renderAll(){
     renderRequests();
-    document.dispatchEvent(new CustomEvent('selene:pallet-state-updated'));
+    document.dispatchEvent(new CustomEvent('empilhadores:pallet-state-updated'));
     History.render();
     Indicators.render();
     renderSelectedCorridors();
@@ -2115,45 +2076,39 @@ const Operation = (() => {
     const receivePalletDrop = (event, requiredStatus) => {
       const id = Number(event.detail?.id);
       if (!Number.isSafeInteger(id)) return;
-      const request = SeleneIntegration.currentRequests().find(item => item.id === id) ||
+      const request = PalletSource.currentRequests().find(item => item.id === id) ||
         AppState.getData().requests.find(item => item.id === id);
       if (!request || request.status !== requiredStatus) return;
       // Reutiliza as validações e o temporizador de movimentação já existentes.
       moveRequest(id);
     };
-    document.addEventListener('selene:pallet-dropped-down', event => receivePalletDrop(event, 'waiting'));
-    document.addEventListener('selene:pallet-dropped-up', event => receivePalletDrop(event, 'ready'));
+    document.addEventListener('empilhadores:pallet-dropped-down', event => receivePalletDrop(event, 'waiting'));
+    document.addEventListener('empilhadores:pallet-dropped-up', event => receivePalletDrop(event, 'ready'));
     document.addEventListener('click', event => {
       const undo = event.target.closest('[data-undo]');
       if(undo){
         event.stopPropagation();
         const id=Number(undo.dataset.undo);
-        const official=SeleneIntegration.currentRequests().find(item=>item.id===id);
-        if(official?.external)UI.toast('O cancelamento depende do comando oficial da Selene, ainda não configurado.');
-        else undoMovement(id);
+        undoMovement(id);
         return;
       }
       const card = event.target.closest('.pallet-card');
       if(card && UI.$('view-operacao').contains(card)){
-        document.dispatchEvent(new CustomEvent('selene:pallet-details', {detail:{id:Number(card.dataset.id)}}));
+        document.dispatchEvent(new CustomEvent('empilhadores:pallet-details', {detail:{id:Number(card.dataset.id)}}));
       }
     });
-    document.addEventListener('selene:pallet-action', event => {
+    document.addEventListener('empilhadores:pallet-action', event => {
       const id = Number(event.detail?.id);
       if(!Number.isSafeInteger(id)) return;
-      const request = SeleneIntegration.currentRequests().find(item => item.id === id) ||
+      const request = PalletSource.currentRequests().find(item => item.id === id) ||
         AppState.getData().requests.find(item => item.id === id);
       if(!request || !Permissions.can('operate',AppState.getUser())) return;
-      if(request.external)moveRequest(id);
-      else if(['lowering','returning'].includes(request.status)) undoMovement(id);
+      if(['lowering','returning'].includes(request.status)) undoMovement(id);
       else moveRequest(id);
     });
     UI.$('searchInput').addEventListener('input', renderRequests);
     UI.$('statusFilter').addEventListener('change', renderRequests);
     UI.$('availableOnly').addEventListener('change', renderRequests);
-    UI.$('requestButton').disabled = true;
-    UI.$('requestButton').title = 'Paletes reais são carregados pela integração oficial';
-    UI.$('requestButton').textContent = 'Somente paletes oficiais';
     UI.$('requestButton').addEventListener('click', () => {
       if(!Permissions.can('requestPallet')){
         UI.toast('Seu perfil não possui permissão para pedir paletes.');
@@ -2264,13 +2219,13 @@ const History = (() => {
     if(!select)return;
     const current=select.value;
     const requests=[...new Set(
-      [].map(item=>String(item.requestNumber||'').trim()).filter(Boolean)
+      AppState.getData().history.map(item=>String(item.requestNumber||'').trim()).filter(Boolean)
     )].sort((a,b)=>b.localeCompare(a,'pt-BR',{numeric:true}));
     select.innerHTML='<option value="">Todas as requisições</option>'+requests.map(number=>`<option value="${escapeHtml(number)}">${escapeHtml(number)}</option>`).join('');
     if(requests.includes(current))select.value=current;
   }
   function filteredHistory(){
-    const history=[]; // Histórico oficial de feedback ainda não conectado.
+    const history=AppState.getData().history;
     const query=(UI.$('historySearchInput')?.value||'').trim().toLowerCase();
     const requestFilter=UI.$('historyRequestFilter')?.value||'';
     const eventFilter=UI.$('historyEventFilter')?.value||'';
@@ -2286,7 +2241,7 @@ const History = (() => {
     });
   }
   function render(){
-    const history=[]; // Não exibir histórico manual como dado oficial.
+    const history=AppState.getData().history;
     populateRequestFilter();
     const filtered=filteredHistory();
     UI.$('liveHistory').innerHTML = history.length
@@ -2330,7 +2285,7 @@ const MyPallets=(()=>{
   function rows(){
     const user=AppState.getUser();
     if(!user) return [];
-    return SeleneIntegration.currentRequests().filter(item=>
+    return PalletSource.currentRequests().filter(item=>
       item.requestedByMatricula===user.matricula ||
       item.lastHandledByMatricula===user.matricula ||
       (!item.requestedByMatricula && String(item.operator||'')===String(user.nome||''))
@@ -2342,7 +2297,7 @@ const MyPallets=(()=>{
     const items=rows();
     body.innerHTML=items.length?items.map(item=>{
       const last=Number(item.lastHandledAt||item.createdAt||0);
-      const origin=item.isPic?'EXP-PIC':(item.sourceType==='OFICIAL'?'Oficial':'Manual');
+      const origin=item.isPic?'EXP-PIC':'Manual';
       return '<tr><td><b>'+esc(item.address)+'</b></td><td>'+esc(statusLabel(item.status))+'</td><td>'+esc(item.corridor||'—')+'</td><td>'+esc(item.originRequestNumber||'—')+'</td><td>'+esc(origin)+'</td><td>'+(last?new Date(last).toLocaleString('pt-BR'):'—')+'</td></tr>';
     }).join(''):'<tr><td colspan="6"><div class="empty">Nenhum palete vinculado a você no momento.</div></td></tr>';
   }
@@ -2356,15 +2311,14 @@ const MyPallets=(()=>{
 const Indicators = (() => {
   function render(){
     const data = AppState.getData();
-    // Eventos locais anteriores não são movimentos confirmados pela Selene.
-    const history = [];
+    const history = data.history;
     const down = history.filter(h => h.direction === 'down').length;
     const up = history.filter(h => h.direction === 'up').length;
     const canceled = history.filter(h => h.action.toLowerCase().includes('cancelada')).length;
     UI.$('metricDown').textContent = down;
     UI.$('metricUp').textContent = up;
     UI.$('metricCanceled').textContent = canceled;
-    UI.$('metricOpen').textContent = SeleneIntegration.currentRequests().length;
+    UI.$('metricOpen').textContent = PalletSource.currentRequests().length;
     const productionRequest = Operation.getOpenProductionRequest();
     const productionTotal = productionRequest
       ? productionRequest.downCount + productionRequest.upCount
@@ -2388,7 +2342,7 @@ const Indicators = (() => {
         `).join('')
       : '<div class="empty">Sem movimentações registradas.</div>';
     const alerts = [];
-    SeleneIntegration.currentRequests().forEach(request => {
+    PalletSource.currentRequests().forEach(request => {
       const ageMinutes = Math.floor((Date.now() - request.createdAt) / 60000);
       const floorAgeMinutes = Math.floor((Date.now() - Number(request.loweredAt || request.createdAt)) / 60000);
       if(request.isPic && request.status === 'ready' && floorAgeMinutes >= 10){
@@ -2714,204 +2668,11 @@ const UsersAdmin=(()=>{
   }
   return{init,render};
 })();
-const SeleneIntegration=(()=>{const DEFAULT='',KEY='empilhamento_integracao_v20_entrega';let timer=null,badge=null,serverCfg=null;let liveRequests=[];let lastReadAt=0;let localBridgeActive=false;let localBridgeCfg=null;function defaults(){return{enabled:false,serverBase:DEFAULT,codGrupo:'',codEmp:'',routePending:'',routeAttendance:'',interval:10000,writeEnabled:false};}function local(){
-  try{
-    if(SecurityApi.isAccountCloud()){
-      return Object.assign(defaults(),AppState.getData().settings?.integration||{},{writeEnabled:false});
-    }
-    return Object.assign(defaults(),JSON.parse(localStorage.getItem(KEY)||'{}'),{writeEnabled:false});
-  }catch{return defaults();}
-}function settings(){
-  const cfg=Object.assign(defaults(),serverCfg||local(),{writeEnabled:false});
-  if(localBridgeActive && localBridgeCfg){
-    // Configuração efetiva fornecida pelo servidor LOCAL em execução.
-    return Object.assign(cfg,{
-      enabled:true,codGrupo:String(localBridgeCfg.codGrupo),
-      codEmp:String(localBridgeCfg.codEmp),interval:Math.max(5000,Number(localBridgeCfg.pollMs)||5000),
-      writeEnabled:false
-    });
-  }
-  return cfg;
-}
-async function probeLocalBridge(){
-  // No tablet, a ponte fica no IPv4 privado do PC; no PC fica em localhost.
-  const hostname=String(location.hostname||'');
-  const parts=hostname.split('.').map(Number);
-  const internal=hostname==='localhost' || hostname==='127.0.0.1' ||
-    (parts.length===4 && parts.every(n=>Number.isInteger(n)&&n>=0&&n<=255) &&
-      (parts[0]===10 || (parts[0]===192&&parts[1]===168) ||
-       (parts[0]===172&&parts[1]>=16&&parts[1]<=31)));
-  if(!internal){
-    localBridgeActive=false;
-    return false;
-  }
-  try{
-    const res=await fetch('/api/selene-read/status',{cache:'no-store',signal:AbortSignal.timeout(3500)});
-    if(!res.ok)throw new Error('Ponte de leitura indisponível.');
-    const info=await res.json();
-    if(info?.ok!==true || info.mode!=='local-interno-readonly' || typeof info.writeEnabled!=='boolean')
-      throw new Error('Servidor local não reconhecido.');
-    localBridgeCfg=info;
-    localBridgeActive=true;
-    return true;
-  }catch{
-    localBridgeActive=false;
-    localBridgeCfg=null;
-    return false;
-  }
-}async function loadServerConfig(){if(!SecurityApi.isServerMode())return settings();try{const c=await SecurityApi.getIntegrationConfig();if(c)serverCfg=Object.assign(defaults(),c,{writeEnabled:false});}catch{}return settings();}async function saveSettings(input={}){const c=settings(),n={enabled:input.enabled!==undefined?!!input.enabled:c.enabled,serverBase:String(input.serverBase??c.serverBase).trim().replace(/\/+$/,''),codGrupo:String(input.codGrupo??c.codGrupo).trim(),codEmp:String(input.codEmp??c.codEmp).trim(),routePending:String(input.routePending??c.routePending).trim(),routeAttendance:String(input.routeAttendance??c.routeAttendance).trim(),interval:Math.max(5000,Number(input.interval??c.interval)||10000),writeEnabled:false};if(SecurityApi.isServerMode())serverCfg=Object.assign(n,await SecurityApi.saveIntegrationConfig(n)||{}, {writeEnabled:false});
-else if(SecurityApi.isAccountCloud()){
-  const d=AppState.getData();
-  d.settings=d.settings||{};
-  d.settings.integration={...n,writeEnabled:false};
-  AppState.save({source:'integration-config'});
-}else localStorage.setItem(KEY,JSON.stringify(n));restart();return settings();}function ensureBadge(){if(badge)return badge;badge=document.createElement('div');badge.id='seleneConnectionBadge';badge.className='selene-badge selene-checking';badge.textContent='Selene: verificando...';(document.querySelector('.topbar')||document.querySelector('header'))?.appendChild(badge);return badge;}function status(t,x){const e=ensureBadge();e.className=`selene-badge selene-${t}`;e.textContent=x;e.title=x;}function unwrap(j){
-  if(Array.isArray(j)) return j;
-  if(!j || typeof j !== 'object') throw new Error('Resposta oficial inválida.');
-  if(j.Success === false || j.success === false || (j.Error && j.Error !== false))
-    throw new Error('Consulta à Selene retornou erro.');
-  for(const value of [j.Response,j.response,j.Data,j.data,j.items]){
-    if(Array.isArray(value)) return value;
-    if(value && Array.isArray(value.Response)) return value.Response;
-  }
-  if(Number(j.Count)===0 && !j.Response && !j.response) return [];
-  throw new Error('Formato de resposta oficial não reconhecido.');
-}function date(v){const d=new Date(v);return Number.isNaN(d.getTime())?Date.now():d.getTime();}function corridor(a){const f=String(a||'').split('-')[0].trim().toUpperCase();if(f==='RECEB'||f.startsWith('RECEB'))return'RECEB';if(/^[A-Z]$/.test(f)){const i=f.charCodeAt(0)-65,s=65+Math.floor(i/2)*2;return`${String.fromCharCode(s)}-${String.fromCharCode(Math.min(s+1,90))}`;}const n=Number(f.replace(/\D/g,''));if(n>=1&&n<=30){const s=n%2===0?n-1:n;return`${s}-${s+1}`;}return'OUTROS';}function pic(i){try{return /\bPIC\b/i.test([i?.type,i?.origin,i?.source,i?.collector,i?.system,i?.tipo,i?.origem,JSON.stringify(i)].join(' '));}catch{return false;}}async function get(route){
-  if(!route) throw new Error('Rotas oficiais não configuradas.');
-  // Nunca usar GitHub Pages para fazer consultas diretas a IPs privados da empresa.
-  if(!SecurityApi.isServerMode())
-    throw new Error('A leitura real exige servidor corporativo autorizado, não o GitHub Pages.');
-  return unwrap(await SecurityApi.integrationRead(route));
-}function map(i,type){
-  if(!i || typeof i !== 'object') return null;
-  const officialId=String(i.num_req ?? i.numReq ?? i.requestId ?? i.id ?? '').trim();
-  const address=String(i.endereco_orig ?? i.enderecoOrig ?? i.endereco ?? i.address ?? '').trim().toUpperCase();
-  if(!officialId || !address || address==='NULL') return null;
-  const key=type+':'+officialId+':'+address;
-  let hash=2166136261;
-  for(let p=0;p<key.length;p++){
-    hash^=key.charCodeAt(p);
-    hash=Math.imul(hash,16777619)>>>0;
-  }
-  const atValue=i.dat_hor_req ?? i.datHorReq ?? i.createdAt ?? i.dataHora ?? i.timestamp;
-  const at=atValue ? new Date(atValue).getTime() : NaN;
-  const when=Number.isFinite(at) ? at : undefined;
-  const isPic=pic(i);
-  const explicitGreen = i.liberado === true || i.liberado === 1 ||
-    /^(verde|green|#008000|#00ff00)$/i.test(String(i.icon_cor ?? i.cor ?? '').trim());
-  const operator=String(i.usuario_req ?? i.usuario_solic ?? i.solicitante ??
-    i.operator ?? i.operador ?? i.usuario ?? 'Não informado').trim();
-  return {
-    id:1000000000+hash,externalId:officialId,officialId,address,operator,
-    requestedByName:operator,originRequestNumber:officialId,
-    status:type==='pending'?'waiting':(explicitGreen?'ready':'floor'),
-    corridor:corridor(address),createdAt:when,loweredAt:type==='attendance'?when:undefined,
-    external:true,officialVerified:true,isPic,sourceType:'OFICIAL',
-    officialStatusRaw:i.ies_sit ?? i.ies_sit_novo ?? null
-  };
-}function merge(p,a){
-  const raw=[...p.map(i=>map(i,'pending')),...a.map(i=>map(i,'attendance'))];
-  if(p.length+a.length && raw.some(item=>!item))
-    throw new Error('Há requisições oficiais sem número ou endereço. Nenhum palete será exibido até corrigir o mapeamento.');
-  const mapById=new Map();
-  for(const item of raw){
-    if(mapById.has(item.id) && mapById.get(item.id).address !== item.address)
-      throw new Error('Colisão entre identificadores oficiais. Consulte a integração.');
-    mapById.set(item.id,item);
-  }
-  liveRequests=[...mapById.values()];
-  lastReadAt=Date.now();
-  Operation?.renderAll();
-  Dashboard?.render();
-  MyPallets?.render();
-}
-function currentRequests(){return lastReadAt ? liveRequests : [];}
-function hasLiveData(){return lastReadAt>0;}
-function clearLive(){
-  if(!lastReadAt && !liveRequests.length) return;
-  lastReadAt=0;liveRequests=[];
-  Operation?.renderAll();
-  Dashboard?.render();
-  MyPallets?.render();
-}async function lists(){
-  if(localBridgeActive){
-    const response=await fetch('/api/selene-read/snapshot',{
-      method:'GET',cache:'no-store',signal:AbortSignal.timeout(9500)
-    });
-    const data=await response.json();
-    if(!response.ok || data?.ok!==true || data.readOnly!==true)
-      throw new Error(data?.error||'Não foi possível ler a rede interna.');
-    return {
-      pending:unwrap(data.pending),
-      attendance:unwrap(data.attendance),
-      feedback:data.feedback?unwrap(data.feedback):[],
-      addresses:data.addresses?unwrap(data.addresses):[],
-      officialOperations:Boolean(data.officialOperations)
-    };
-  }
-  const cfg=settings();
-  return {pending:await get(cfg.routePending),attendance:await get(cfg.routeAttendance)};
-}function canOfficialMove(){
-  return Boolean(localBridgeActive && localBridgeCfg?.officialOperations &&
-    localBridgeCfg?.writeEnabled===true);
-}
-async function officialAction(id,direction){
-  if(!canOfficialMove() || !Number.isSafeInteger(Number(id)) ||
-     !['down','up'].includes(direction)){
-    UI.toast('A movimentação oficial ainda não está disponível neste servidor.');
-    return false;
-  }
-  try{
-    const response=await fetch('/api/selene-operation/move',{
-      method:'POST',credentials:'same-origin',cache:'no-store',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({id:Number(id),direction}),
-      signal:AbortSignal.timeout(12000)
-    });
-    const outcome=await response.json();
-    if(!response.ok || outcome?.confirmed!==true || outcome?.ok!==true)
-      throw new Error(outcome?.error||'A Selene não confirmou a operação.');
-    await refresh();
-    UI.toast(direction==='down'?'Descida confirmada pelo sistema oficial.':
-                               'Subida confirmada pelo sistema oficial.');
-    return true;
-  }catch(error){
-    UI.toast(String(error?.message||'Sem confirmação da movimentação.'));
-    await refresh();
-    return false;
-  }
-}
-async function refresh(){
-  if(!localBridgeActive) await probeLocalBridge();
-  if(SecurityApi.isServerMode() && !AppState.getUser()){
-    clearLive();status('off','Selene: aguardando login');return {ok:false};
-  }
-  await loadServerConfig();
-  const cfg=settings();
-  if(!cfg.enabled){
-    clearLive();status('off','Selene: integração oficial não configurada · sem paletes de teste');return {ok:false};
-  }
-  try{
-    status('checking','Selene: consultando paletes oficiais...');
-    const {pending,attendance}=await lists();
-    merge(pending,attendance);
-    status('online','Selene: '+pending.length+' pendente(s), '+attendance.length+' em atendimento · '+cfg.codEmp+' / grupo '+cfg.codGrupo+(canOfficialMove()?' · escrita oficial habilitada':' · aguardando integração de movimentação'));
-    return {ok:true,pending:pending.length,attendance:attendance.length};
-  }catch(e){
-    clearLive();
-    status('offline','Selene: sem consulta à rede · '+String(e?.message||'erro desconhecido').slice(0,150));
-    return {ok:false,error:e.message};
-  }
-}async function testConnection(){const start=Date.now();await loadServerConfig();const c=settings(),checks=[{name:'Camada de integração',ok:true,detail:SecurityApi.isServerMode()?'Servidor intermediário ativo; navegador não acessa o sistema oficial diretamente.':SecurityApi.isAccountCloud()?'Supabase autenticado; integração oficial depende do endpoint corporativo.':'Acesso direto sem backend corporativo.'},{name:'URL da API',ok:/^https?:\/\//i.test(c.serverBase),detail:c.serverBase}];try{const{pending,attendance}=await lists();checks.push({name:'Pendentes',ok:true,detail:`${pending.length} registro(s)`},{name:'Em atendimento',ok:true,detail:`${attendance.length} registro(s)`});return{ok:true,checks,durationMs:Date.now()-start};}catch(e){checks.push({name:'Leitura da API',ok:false,detail:e.message});return{ok:false,checks,durationMs:Date.now()-start};}}function integrationMap(){const c=settings();return{architecture:localBridgeActive?'Navegador → Servidor local (127.0.0.1) → API interna da Selene · leitura':SecurityApi.isServerMode()?'Navegador → Servidor Site Selene → sistema oficial / coletor':'Navegador autenticado + Supabase',server:c.serverBase,settings:{enabled:c.enabled,codGrupo:c.codGrupo,codEmp:c.codEmp,routePending:c.routePending,routeAttendance:c.routeAttendance,interval:c.interval},writeEnabled:false,secretsInBrowser:false,readProxy:localBridgeActive||SecurityApi.isServerMode(),futureWrite:'Implementar somente no servidor após o TI confirmar a rota oficial de escrita, sessão e parâmetros de movimentação.'};}function integrationGuide(){const c=settings();return['CHECKLIST TI — SITE SELENE 2.0',`1. Definir servidor/API no Painel TI: ${c.serverBase||'[não configurado]'}.`,'2. Informar as duas rotas oficiais de leitura (pendentes e em atendimento).',`3. Validar os parâmetros de grupo/empresa conforme o ambiente oficial.`,'4. Confirmar autenticação/sessão usada pelos sistemas internos.','5. Confirmar a rota oficial de escrita e os parâmetros exigidos para descer/subir.','6. Confirmar a origem do EXP-PIC e o contrato de leitura.','7. Só confirmar a movimentação na interface após resposta positiva do sistema oficial.','8. Validar concorrência com dois operadores.','9. Homologar com palete autorizado.','10. Só então habilitar escrita no servidor.'].join('\n');}async function processRequest(){throw new Error('Escrita real bloqueada: deve ser implementada no servidor junto ao TI.');}function restart(){if(timer)clearInterval(timer);const c=settings();if(c.enabled)timer=setInterval(refresh,Math.max(localBridgeActive?3000:5000,c.interval));}async function init(){
-  ensureBadge();
-  await probeLocalBridge();
-  if(!SecurityApi.isServerMode()||AppState.getUser()){
-    await loadServerConfig();
-    await refresh();
-  }else status('off','Selene: aguardando login');
-  restart();
-  document.addEventListener('security:login',()=>loadServerConfig().then(refresh));
-}return{init,refresh,currentRequests,hasLiveData,canOfficialMove,officialAction,integrationMap,processRequest,getSettings:settings,saveSettings,testConnection,integrationGuide,loadServerConfig};})();;
+// Fonte única dos paletes: os dados do próprio sistema (Supabase ou demonstração).
+const PalletSource=(()=>{
+  function currentRequests(){return AppState.getData().requests;}
+  return{currentRequests};
+})();;
 const Reports = (() => {
   function escapeHtml(value=''){
     return String(value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[char]);
@@ -2921,7 +2682,7 @@ const Reports = (() => {
     if(!win){ UI.toast('O navegador bloqueou a janela do relatório.'); return; }
     win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>
       body{font-family:Arial,sans-serif;color:#17201d;margin:32px}header{border-bottom:3px solid #0f6b52;padding-bottom:16px;margin-bottom:22px}h1{margin:0;color:#0f6b52}header p{color:#66756f}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.card{border:1px solid #d9e4df;border-radius:12px;padding:14px}.card span{display:block;color:#6c7a74;font-size:12px}.card b{font-size:28px;display:block;margin-top:6px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border-bottom:1px solid #d9e4df;padding:10px;text-align:left;font-size:12px}th{background:#edf7f3}footer{margin-top:30px;color:#6c7a74;font-size:11px}.no-print{margin:0 0 20px;padding:10px 16px;border:0;border-radius:8px;background:#0f6b52;color:white;font-weight:bold}@media print{.no-print{display:none}body{margin:12mm}.grid{grid-template-columns:repeat(4,1fr)}}
-    </style></head><body><button class="no-print" id="printReportButton">Imprimir / Salvar em PDF</button><header><h1>${escapeHtml(title)}</h1><p>Site Selene 2.0 · Gerado em ${new Date().toLocaleString('pt-BR')}</p></header>${body}<footer>Desenvolvimento inicial: InfoTech.io · Relatório gerado para conferência operacional.</footer></body></html>`);
+    </style></head><body><button class="no-print" id="printReportButton">Imprimir / Salvar em PDF</button><header><h1>${escapeHtml(title)}</h1><p>Sistema de Empilhadores 2.0 · Gerado em ${new Date().toLocaleString('pt-BR')}</p></header>${body}<footer>Desenvolvimento inicial: InfoTech.io · Relatório gerado para conferência operacional.</footer></body></html>`);
     win.document.close();
     win.document.getElementById('printReportButton')?.addEventListener('click',()=>win.print());
     AppState.addAudit('Relatório gerado',title,{category:'relatorio'});
@@ -2945,7 +2706,7 @@ const Reports = (() => {
   }
   return {init,printOperationalReport,printSelectedProduction};
 })();;
-const Audit=(()=>{let secure=[];function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function group(i){const t=`${i.action||''} ${i.details||''}`.toLowerCase();if(/login realizado|login negado|login bloqueado/.test(t))return'login';if(/logout/.test(t))return'logout';if(/tablet|dispositivo|equipamento/.test(t))return'dispositivo';if(/seguran|csrf|concorrente|permiss/.test(`${i.category} ${t}`))return'seguranca';if(i.category==='operacao')return'movimentacao';if(i.category==='usuario')return'usuarios';if(i.category==='integracao')return'integracao';if(i.category==='relatorio')return'relatorio';return'outros';}async function load(){if((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())&&Permissions.can('audit'))try{secure=await SecurityApi.getSecureAudit();}catch{secure=[];}else secure=[];}function all(){const arr=[...secure,...(AppState.getData().auditLog||[])].sort((a,b)=>Number(b.time)-Number(a.time)),seen=new Set();return arr.filter(i=>{const k=`${Math.round(Number(i.time||0)/2000)}|${i.action}|${i.details}|${i.actorMatricula}`;if(seen.has(k))return false;seen.add(k);return true;});}function rows(){const q=(UI.$('auditSearchInput')?.value||'').toLowerCase(),cat=UI.$('auditCategoryFilter')?.value||'',actor=UI.$('auditUserFilter')?.value||'',role=UI.$('auditRoleFilter')?.value||'',event=UI.$('auditEventFilter')?.value||'',src=UI.$('auditSourceFilter')?.value||'',from=UI.$('auditDateFrom')?.value?new Date(`${UI.$('auditDateFrom').value}T00:00:00`).getTime():0,to=UI.$('auditDateTo')?.value?new Date(`${UI.$('auditDateTo').value}T23:59:59`).getTime():Infinity;return all().filter(i=>(!cat||i.category===cat)&&(!actor||i.actorMatricula===actor)&&(!role||i.actorRole===role)&&(!event||group(i)===event)&&(!src||((src==='server')===(i.source==='servidor-seguro')))&&Number(i.time)>=from&&Number(i.time)<=to&&(!q||[i.action,i.details,i.actorName,i.actorMatricula].join(' ').toLowerCase().includes(q)));}function users(){const s=UI.$('auditUserFilter');if(!s)return;const cur=s.value,map=new Map();[...AppState.users.map(u=>({matricula:u.matricula,nome:u.nome})),...all().map(i=>({matricula:i.actorMatricula,nome:i.actorName}))].filter(x=>x.matricula&&x.matricula!=='sistema').forEach(x=>map.set(x.matricula,x));const a=[...map.values()].sort((a,b)=>a.nome.localeCompare(b.nome));s.innerHTML='<option value="">Todos os usuários</option>'+a.map(x=>`<option value="${esc(x.matricula)}">${esc(x.nome)} · ${esc(x.matricula)}</option>`).join('');if(a.some(x=>x.matricula===cur))s.value=cur;}async function render(reload=true){if(!Permissions.can('audit'))return;if(reload)await load();users();const r=rows(),b=UI.$('auditTableBody');UI.$('auditCount').textContent=`${r.length} registro${r.length===1?'':'s'}`;b.innerHTML=r.length?r.slice(0,1500).map(i=>`<tr><td>${new Date(i.time).toLocaleString('pt-BR')}<small class="table-detail">${i.source==='servidor-seguro'?'Servidor seguro':'Interface'}</small></td><td><span class="audit-category ${esc(i.category)}">${esc(i.category)}</span></td><td><b>${esc(i.action)}</b><small class="table-detail">${esc(i.details)}</small></td><td>${esc(i.actorName)}<small class="table-detail">${esc(i.actorMatricula)} · ${esc(AppState.getRoleLabel(i.actorRole))}</small></td></tr>`).join(''):'<tr><td colspan="4"><div class="empty">Nenhum registro encontrado.</div></td></tr>';}function clear(){['auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo','auditSearchInput'].forEach(id=>{const e=UI.$(id);if(e)e.value='';});render(false);}function exportCsv(){const r=rows(),cell=v=>`"${String(v??'').replace(/"/g,'""')}"`,csv=[['Data/Hora','Origem','Categoria','Evento','Ação','Detalhes','Usuário','Matrícula','Perfil'],...r.map(i=>[new Date(i.time).toLocaleString('pt-BR'),i.source==='servidor-seguro'?'Servidor seguro':'Interface',i.category,group(i),i.action,i.details,i.actorName,i.actorMatricula,AppState.getRoleLabel(i.actorRole)])].map(x=>x.map(cell).join(';')).join('\n'),blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='auditoria-site-selene.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),500);}function init(){['auditSearchInput','auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo'].forEach(id=>UI.$(id)?.addEventListener(id==='auditSearchInput'?'input':'change',()=>render(false)));UI.$('auditClearFilters')?.addEventListener('click',clear);UI.$('exportAuditCsv')?.addEventListener('click',exportCsv);document.addEventListener('view:changed',e=>{if(e.detail.name==='auditoria')render();});}return{init,render};})();;
+const Audit=(()=>{let secure=[];function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function group(i){const t=`${i.action||''} ${i.details||''}`.toLowerCase();if(/login realizado|login negado|login bloqueado/.test(t))return'login';if(/logout/.test(t))return'logout';if(/tablet|dispositivo|equipamento/.test(t))return'dispositivo';if(/seguran|csrf|concorrente|permiss/.test(`${i.category} ${t}`))return'seguranca';if(i.category==='operacao')return'movimentacao';if(i.category==='usuario')return'usuarios';if(i.category==='integracao')return'integracao';if(i.category==='relatorio')return'relatorio';return'outros';}async function load(){if((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())&&Permissions.can('audit'))try{secure=await SecurityApi.getSecureAudit();}catch{secure=[];}else secure=[];}function all(){const arr=[...secure,...(AppState.getData().auditLog||[])].sort((a,b)=>Number(b.time)-Number(a.time)),seen=new Set();return arr.filter(i=>{const k=`${Math.round(Number(i.time||0)/2000)}|${i.action}|${i.details}|${i.actorMatricula}`;if(seen.has(k))return false;seen.add(k);return true;});}function rows(){const q=(UI.$('auditSearchInput')?.value||'').toLowerCase(),cat=UI.$('auditCategoryFilter')?.value||'',actor=UI.$('auditUserFilter')?.value||'',role=UI.$('auditRoleFilter')?.value||'',event=UI.$('auditEventFilter')?.value||'',src=UI.$('auditSourceFilter')?.value||'',from=UI.$('auditDateFrom')?.value?new Date(`${UI.$('auditDateFrom').value}T00:00:00`).getTime():0,to=UI.$('auditDateTo')?.value?new Date(`${UI.$('auditDateTo').value}T23:59:59`).getTime():Infinity;return all().filter(i=>(!cat||i.category===cat)&&(!actor||i.actorMatricula===actor)&&(!role||i.actorRole===role)&&(!event||group(i)===event)&&(!src||((src==='server')===(i.source==='servidor-seguro')))&&Number(i.time)>=from&&Number(i.time)<=to&&(!q||[i.action,i.details,i.actorName,i.actorMatricula].join(' ').toLowerCase().includes(q)));}function users(){const s=UI.$('auditUserFilter');if(!s)return;const cur=s.value,map=new Map();[...AppState.users.map(u=>({matricula:u.matricula,nome:u.nome})),...all().map(i=>({matricula:i.actorMatricula,nome:i.actorName}))].filter(x=>x.matricula&&x.matricula!=='sistema').forEach(x=>map.set(x.matricula,x));const a=[...map.values()].sort((a,b)=>a.nome.localeCompare(b.nome));s.innerHTML='<option value="">Todos os usuários</option>'+a.map(x=>`<option value="${esc(x.matricula)}">${esc(x.nome)} · ${esc(x.matricula)}</option>`).join('');if(a.some(x=>x.matricula===cur))s.value=cur;}async function render(reload=true){if(!Permissions.can('audit'))return;if(reload)await load();users();const r=rows(),b=UI.$('auditTableBody');UI.$('auditCount').textContent=`${r.length} registro${r.length===1?'':'s'}`;b.innerHTML=r.length?r.slice(0,1500).map(i=>`<tr><td>${new Date(i.time).toLocaleString('pt-BR')}<small class="table-detail">${i.source==='servidor-seguro'?'Servidor seguro':'Interface'}</small></td><td><span class="audit-category ${esc(i.category)}">${esc(i.category)}</span></td><td><b>${esc(i.action)}</b><small class="table-detail">${esc(i.details)}</small></td><td>${esc(i.actorName)}<small class="table-detail">${esc(i.actorMatricula)} · ${esc(AppState.getRoleLabel(i.actorRole))}</small></td></tr>`).join(''):'<tr><td colspan="4"><div class="empty">Nenhum registro encontrado.</div></td></tr>';}function clear(){['auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo','auditSearchInput'].forEach(id=>{const e=UI.$(id);if(e)e.value='';});render(false);}function exportCsv(){const r=rows(),cell=v=>`"${String(v??'').replace(/"/g,'""')}"`,csv=[['Data/Hora','Origem','Categoria','Evento','Ação','Detalhes','Usuário','Matrícula','Perfil'],...r.map(i=>[new Date(i.time).toLocaleString('pt-BR'),i.source==='servidor-seguro'?'Servidor seguro':'Interface',i.category,group(i),i.action,i.details,i.actorName,i.actorMatricula,AppState.getRoleLabel(i.actorRole)])].map(x=>x.map(cell).join(';')).join('\n'),blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='auditoria-empilhadores.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),500);}function init(){['auditSearchInput','auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo'].forEach(id=>UI.$(id)?.addEventListener(id==='auditSearchInput'?'input':'change',()=>render(false)));UI.$('auditClearFilters')?.addEventListener('click',clear);UI.$('exportAuditCsv')?.addEventListener('click',exportCsv);document.addEventListener('view:changed',e=>{if(e.detail.name==='auditoria')render();});}return{init,render};})();;
 const Dashboard = (() => {
   let timer = null;
   function todayStart(){
@@ -2987,13 +2748,12 @@ const Dashboard = (() => {
   }
   function render(){
     const data=AppState.getData();
-    // Indicadores de presença devem refletir somente a lista oficial atual.
-    const official=SeleneIntegration.currentRequests();
-    const history=[];
-    const today=[];
-    const waiting=official.filter(item=>item.status==='waiting');
-    const floor=official.filter(item=>item.status==='floor');
-    const ready=official.filter(item=>item.status==='ready');
+    const pallets=PalletSource.currentRequests();
+    const history=data.history;
+    const today=history.filter(item=>item.direction && item.time>=todayStart());
+    const waiting=pallets.filter(item=>item.status==='waiting');
+    const floor=pallets.filter(item=>item.status==='floor');
+    const ready=pallets.filter(item=>item.status==='ready');
     const activeRequests=data.productionRequests.filter(item=>item.status==='open');
     const waitAvg=waiting.length ? waiting.reduce((sum,item)=>sum+(Date.now()-item.createdAt)/60000,0)/waiting.length : 0;
     UI.$('dashWaiting').textContent=waiting.length;
@@ -3020,7 +2780,7 @@ const Dashboard = (() => {
         <div><b>${item.address}</b><small>${item.action} · ${item.operator}</small></div>
         <time>${new Date(item.time).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</time>
       </div>`).join('') : '<div class="empty compact">Nenhuma atividade registrada.</div>';
-    const picOverdue=official.filter(item=>item.isPic && item.status==='ready' && Date.now()-Number(item.loweredAt||item.createdAt)>=10*60000);
+    const picOverdue=pallets.filter(item=>item.isPic && item.status==='ready' && Date.now()-Number(item.loweredAt||item.createdAt)>=10*60000);
     const normalFloorLong=floor.filter(item=>!item.isPic && Date.now()-Number(item.loweredAt||item.createdAt)>=80*60000);
     const critical=[
       ...picOverdue.map(item=>({address:item.address,text:`EXP-PIC no chão há ${Math.floor((Date.now()-(item.loweredAt||item.createdAt))/60000)} min · subir agora`,type:'danger'})),
@@ -3050,7 +2810,7 @@ const Dashboard = (() => {
   return {init,render};
 })();;
 const DataSync = (() => {
-  const BASE='/api/site-selene';
+  const BASE='/api/empilhadores';
   let connected=false;
   let applyingRemote=false;
   let pushTimer=null;
@@ -3113,7 +2873,7 @@ const DataSync = (() => {
       // seu timestamp para o snapshot anterior.
       if(!localDirty){
         AppState.getData().meta.updatedAt=at;
-        try{localStorage.setItem('empilhamento_2_0_state_entrega_v2',JSON.stringify(AppState.getData()));}catch{}
+        try{EmpMode.storage.setItem('empilhamento_2_0_state_entrega_v2',JSON.stringify(AppState.getData()));}catch{}
       }
       setStatus('online',cloud()?'Supabase sincronizado':'Dados centralizados');
       return result;
@@ -3218,10 +2978,10 @@ const DataSync = (() => {
 
   async function initialize(){
     if(!AppState.getUser()){
-      setStatus(location.protocol==='file:'?'local':'offline',location.protocol==='file:'?'Dados somente neste navegador':'Entre para conectar ao servidor');
+      setStatus(EmpMode.local?'local':'offline',EmpMode.local?'Dados somente neste navegador':'Entre para conectar ao servidor');
       return;
     }
-    if(location.protocol==='file:'){
+    if(EmpMode.local){
       setStatus('local','Dados somente neste navegador');
       return;
     }
@@ -3241,7 +3001,7 @@ const DataSync = (() => {
 
   async function forceSync(){
     if(!AppState.getUser()){UI.toast('Entre no sistema antes de sincronizar.');return;}
-    if(location.protocol==='file:'){
+    if(EmpMode.local){
       UI.toast('Abra pelo site publicado para compartilhar os dados.');
       return;
     }
@@ -3291,7 +3051,7 @@ const DataTools = (() => {
   function csvCell(value){ return `"${String(value ?? '').replace(/"/g,'""')}"`; }
   function exportBackup(){
     const stamp = new Date().toISOString().slice(0,10);
-    download(`site-selene-backup-${stamp}.json`, JSON.stringify((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())?AppState.exportOperationalSnapshot():AppState.exportSnapshot(), null, 2), 'application/json');
+    download(`empilhadores-backup-${stamp}.json`, JSON.stringify((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())?AppState.exportOperationalSnapshot():AppState.exportSnapshot(), null, 2), 'application/json');
     AppState.addAudit('Backup exportado',(SecurityApi.isServerMode()||SecurityApi.isAccountCloud())?'Backup operacional sem credenciais gerado.':'Cópia local completa gerada.',{category:'sistema'});
     UI.toast('Backup exportado com sucesso.');
   }
@@ -3309,25 +3069,19 @@ const DataTools = (() => {
   function exportHistory(){
     const rows = AppState.getData().history.map(item => [new Date(item.time).toLocaleString('pt-BR'), item.requestNumber || '', item.address, item.action, item.operator, item.tabletName || '']);
     const csv = [['Data/Hora','Requisição','Palet','Ação','Operador','Equipamento'], ...rows].map(row => row.map(csvCell).join(';')).join('\n');
-    download('historico-site-selene.csv', '\ufeff'+csv, 'text/csv;charset=utf-8');
+    download('historico-empilhadores.csv', '\ufeff'+csv, 'text/csv;charset=utf-8');
     AppState.addAudit('Histórico exportado','Arquivo CSV de movimentações gerado.',{category:'relatorio'});
   }
   function exportProduction(){
     const rows = AppState.getData().productionRequests.map(r => [r.number,r.userName,r.tabletName||'',new Date(r.startedAt).toLocaleString('pt-BR'),r.endedAt?new Date(r.endedAt).toLocaleString('pt-BR'):'',r.status==='open'?'Em andamento':'Encerrada',r.downCount||0,r.upCount||0,(r.downCount||0)+(r.upCount||0)]);
     const csv = [['Requisição','Empilhador','Equipamento','Início','Fim','Situação','Desceram','Subiram','Total'],...rows].map(row => row.map(csvCell).join(';')).join('\n');
-    download('requisicoes-site-selene.csv','\ufeff'+csv,'text/csv;charset=utf-8');
+    download('requisicoes-empilhadores.csv','\ufeff'+csv,'text/csv;charset=utf-8');
     AppState.addAudit('Requisições exportadas','Arquivo CSV de produção gerado.',{category:'relatorio'});
   }
   function updateEnvironment(){
-    const mode=UI.$('environmentMode'), storage=UI.$('storageMode'), integration=UI.$('integrationMode');
-    if(mode) mode.textContent = location.protocol === 'file:' ? 'Arquivo local' : (SecurityApi.isAccountCloud() ? 'Produção · Supabase' : 'Servidor local');
-    if(storage) storage.textContent = location.protocol === 'file:' ? 'Neste navegador + backup manual' : 'Supabase + navegador';
-    if(integration){
-      const badge=document.getElementById('seleneConnectionBadge');
-      integration.textContent = badge?.textContent || 'Verificando...';
-      const observer=new MutationObserver(()=> integration.textContent=badge.textContent);
-      if(badge) observer.observe(badge,{childList:true,characterData:true,subtree:true});
-    }
+    const mode=UI.$('environmentMode'), storage=UI.$('storageMode');
+    if(mode) mode.textContent = EmpMode.local ? 'Arquivo local' : (SecurityApi.isAccountCloud() ? 'Produção · Supabase' : 'Servidor local');
+    if(storage) storage.textContent = EmpMode.local ? 'Neste navegador + backup manual' : 'Supabase + navegador';
   }
   function init(){
     UI.$('exportBackupButton')?.addEventListener('click',exportBackup);
@@ -3340,20 +3094,19 @@ const DataTools = (() => {
   }
   return {init};
 })();;
-const TechnicalPanel=(()=>{function bytes(v){if(v<1024)return`${v} B`;if(v<1048576)return`${(v/1024).toFixed(1)} KB`;return`${(v/1048576).toFixed(2)} MB`;}function ls(){let t=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i)||'';t+=k.length+(localStorage.getItem(k)||'').length;}return t*2;}function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function map(){try{return SeleneIntegration.integrationMap();}catch{return{writeEnabled:false};}}function download(name,content,type='application/json'){const b=new Blob([content],{type}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),500);}async function security(){const box=UI.$('techSecurityDetails'),mode=UI.$('techSecurityMode');if(!box)return;let s;try{s=await SecurityApi.getSecurityStatus();}catch(e){s={mode:'indisponível',passwordStorage:'—'};}const server=SecurityApi.isServerMode(),cloud=SecurityApi.isAccountCloud();mode.textContent=server?'SERVIDOR SEGURO':cloud?'SUPABASE CENTRAL':'MODO LOCAL';const items=[
+const TechnicalPanel=(()=>{function bytes(v){if(v<1024)return`${v} B`;if(v<1048576)return`${(v/1024).toFixed(1)} KB`;return`${(v/1048576).toFixed(2)} MB`;}function ls(){let t=0;for(let i=0;i<EmpMode.storage.length;i++){const k=EmpMode.storage.key(i)||'';t+=k.length+(EmpMode.storage.getItem(k)||'').length;}return t*2;}function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function download(name,content,type='application/json'){const b=new Blob([content],{type}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),500);}async function security(){const box=UI.$('techSecurityDetails'),mode=UI.$('techSecurityMode');if(!box)return;let s;try{s=await SecurityApi.getSecurityStatus();}catch(e){s={mode:'indisponível',passwordStorage:'—'};}const server=SecurityApi.isServerMode(),cloud=SecurityApi.isAccountCloud();mode.textContent=server?'SERVIDOR SEGURO':cloud?'SUPABASE CENTRAL':'MODO LOCAL';const items=[
 ['Senhas',s.passwordStorage||'Local',(server||cloud)?'Autenticação central; senhas não entram no snapshot operacional.':'Credenciais locais.'],
 ['Sessão',server?'Cookie HttpOnly':cloud?'Token Supabase por sessão':'SessionStorage',server?`Protegida do JavaScript · ${s.sessionIdleMinutes||'—'} min de inatividade`:cloud?'Sessão autenticada no Supabase.':'Sessão local.'],
 ['Auditoria',s.secureAudit?'CENTRAL + LOCAL':'LOCAL',s.secureAudit?'Eventos administrativos persistidos fora do navegador.':'Somente navegador.'],
 ['Dados operacionais',cloud?'SUPABASE':server?'SERVIDOR':'LOCAL',cloud?'Paletes, requisições, dispositivos e histórico são sincronizados entre aparelhos.':server?'Snapshot central do servidor.':'Sem sincronização central.'],
 ['Concorrência',cloud||server?'LOCK CENTRAL':'LOCAL',cloud||server?'O mesmo palete não pode ser movimentado ao mesmo tempo por dois operadores.':'Sem lock central.'],
-['Backups',cloud?'DIÁRIO':s.automaticBackups?'AUTOMÁTICOS':'N/A',cloud?'Snapshot operacional anterior preservado diariamente no Supabase.':s.automaticBackups?'Cópias privadas diárias com retenção limitada.':'Sem backup automático.'],
-['Sistema oficial','PENDENTE DE API', 'A integração de escrita com o sistema interno depende das rotas e autenticação fornecidas pelo TI da empresa.']
-];box.innerHTML=items.map(([l,v,d])=>`<article class="${server?'good':'warn'}"><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(d)}</small></article>`).join('');}async function render(){if(!Permissions.can('technical'))return;await SeleneIntegration.loadServerConfig?.();const d=AppState.getData(),m=map(),c=SeleneIntegration.getSettings();UI.$('techVersion').textContent=d.version||'2.0';UI.$('techProtocol').textContent=location.protocol.replace(':','').toUpperCase();UI.$('techHost').textContent=location.host||'arquivo local';UI.$('techStorage').textContent=bytes(ls());const rows=[['Usuários',AppState.users.length],['Contas TI',AppState.users.filter(u=>u.role==='ti').length],['Requisições abertas',(d.productionRequests||[]).filter(r=>r.status==='open').length],['Paletes na operação',SeleneIntegration.currentRequests().length],['Sincronização',DataSync.isConnected()?'Conectada':'Local/offline'],['Autenticação',SecurityApi.isServerMode()?'Servidor + sessão':SecurityApi.isAccountCloud()?'Supabase Auth':'Modo local'],['Sistema oficial pelo navegador',SecurityApi.isServerMode()?'NÃO':SecurityApi.isAccountCloud()?'Somente leitura quando a API permitir CORS':'Direto no navegador'],['Escrita oficial',m.writeEnabled?'LIBERADA':'BLOQUEADA']];UI.$('techDiagnostics').innerHTML=rows.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');UI.$('techIntegrationMap').textContent=JSON.stringify(m,null,2);UI.$('techApiBase').value=c.serverBase||'';UI.$('techCodGrupo').value=c.codGrupo||'';UI.$('techCodEmp').value=c.codEmp||'';UI.$('techRoutePending').value=c.routePending||'';UI.$('techRouteAttendance').value=c.routeAttendance||'';UI.$('techInterval').value=Math.round(Number(c.interval||10000)/1000);UI.$('techIntegrationEnabled').checked=c.enabled!==false;UI.$('techIntegrationGuide').textContent=SeleneIntegration.integrationGuide();UI.$('techIntegrationNotes').value=d.settings?.tiIntegrationNotes||'';await security();}function result(r){const b=UI.$('techConnectionResult');if(!b)return;b.className=`tech-test-result ${r?.ok?'ok':'error'}`;b.innerHTML=`<div class="tech-test-head"><b>${r?.ok?'✓ Leitura validada':'⚠ Verificação incompleta'}</b><span>${r?.durationMs??''} ms</span></div>${(r?.checks||[]).map(c=>`<div class="tech-test-line"><span class="${c.ok?'ok':'bad'}">${c.ok?'✓':'×'}</span><div><b>${esc(c.name)}</b><small>${esc(c.detail)}</small></div></div>`).join('')}`;}async function saveCfg(){const b=UI.$('techSaveIntegration');b.disabled=true;b.textContent='Salvando...';try{const n=await SeleneIntegration.saveSettings({enabled:UI.$('techIntegrationEnabled').checked,serverBase:UI.$('techApiBase').value,codGrupo:UI.$('techCodGrupo').value,codEmp:UI.$('techCodEmp').value,routePending:UI.$('techRoutePending').value,routeAttendance:UI.$('techRouteAttendance').value,interval:Number(UI.$('techInterval').value||10)*1000});AppState.addAudit('Configuração de integração alterada',`Servidor ${n.serverBase} · grupo ${n.codGrupo} · empresa ${n.codEmp}.`,{category:'integracao',secure:!SecurityApi.isServerMode()});UI.toast(SecurityApi.isServerMode()?'Configuração salva no servidor.':SecurityApi.isAccountCloud()?'Configuração salva no Supabase.':'Configuração local salva no navegador.');}catch(e){UI.toast(e.message);}finally{b.disabled=false;b.textContent='Salvar configuração';render();}}async function test(){const b=UI.$('techTestConnection');b.disabled=true;b.textContent='Testando...';try{const r=await SeleneIntegration.testConnection();result(r);AppState.addAudit('Validação de integração',r.ok?'Leitura validada.':'Leitura não concluída.',{category:'integracao',severity:r.ok?'info':'warning'});}finally{b.disabled=false;b.textContent='Testar conexão e leitura';render();}}function notes(){const d=AppState.getData();d.settings=d.settings||{};d.settings.tiIntegrationNotes=UI.$('techIntegrationNotes').value||'';AppState.save({source:'technical-notes'});UI.toast('Anotações salvas.');}async function guide(){const t=SeleneIntegration.integrationGuide();try{await navigator.clipboard.writeText(t);UI.toast('Roteiro copiado.');}catch{download('roteiro-integracao-selene.txt',t,'text/plain;charset=utf-8');}}function init(){UI.$('techRefresh')?.addEventListener('click',render);UI.$('techForceSync')?.addEventListener('click',()=>DataSync.forceSync());UI.$('techRefreshSelene')?.addEventListener('click',async()=>{await SeleneIntegration.refresh();render();});UI.$('techSaveIntegration')?.addEventListener('click',saveCfg);UI.$('techTestConnection')?.addEventListener('click',test);UI.$('techCopyGuide')?.addEventListener('click',guide);UI.$('techSaveNotes')?.addEventListener('click',notes);UI.$('techDownloadMap')?.addEventListener('click',()=>download('mapa-integracao-site-selene.json',JSON.stringify(map(),null,2)));UI.$('techDownloadSnapshot')?.addEventListener('click',()=>download(`site-selene-snapshot-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(AppState.exportOperationalSnapshot(),null,2)));document.addEventListener('view:changed',e=>{if(e.detail.name==='tecnico')render();});}return{init,render};})();;
+['Backups',cloud?'DIÁRIO':s.automaticBackups?'AUTOMÁTICOS':'N/A',cloud?'Snapshot operacional anterior preservado diariamente no Supabase.':s.automaticBackups?'Cópias privadas diárias com retenção limitada.':'Sem backup automático.']
+];box.innerHTML=items.map(([l,v,d])=>`<article class="${server?'good':'warn'}"><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(d)}</small></article>`).join('');}async function render(){if(!Permissions.can('technical'))return;const d=AppState.getData();UI.$('techVersion').textContent=d.version||'2.0';UI.$('techProtocol').textContent=location.protocol.replace(':','').toUpperCase();UI.$('techHost').textContent=location.host||'arquivo local';UI.$('techStorage').textContent=bytes(ls());const rows=[['Usuários',AppState.users.length],['Contas TI',AppState.users.filter(u=>u.role==='ti').length],['Requisições abertas',(d.productionRequests||[]).filter(r=>r.status==='open').length],['Paletes na operação',PalletSource.currentRequests().length],['Sincronização',DataSync.isConnected()?'Conectada':'Local/offline'],['Autenticação',SecurityApi.isServerMode()?'Servidor + sessão':SecurityApi.isAccountCloud()?'Supabase Auth':'Modo local']];UI.$('techDiagnostics').innerHTML=rows.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');UI.$('techIntegrationNotes').value=d.settings?.tiIntegrationNotes||'';await security();}function notes(){const d=AppState.getData();d.settings=d.settings||{};d.settings.tiIntegrationNotes=UI.$('techIntegrationNotes').value||'';AppState.save({source:'technical-notes'});UI.toast('Anotações salvas.');}function init(){UI.$('techRefresh')?.addEventListener('click',render);UI.$('techForceSync')?.addEventListener('click',()=>DataSync.forceSync());UI.$('techSaveNotes')?.addEventListener('click',notes);UI.$('techDownloadSnapshot')?.addEventListener('click',()=>download(`empilhadores-snapshot-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(AppState.exportOperationalSnapshot(),null,2)));document.addEventListener('view:changed',e=>{if(e.detail.name==='tecnico')render();});}return{init,render};})();;
 document.addEventListener('DOMContentLoaded',async()=>{
   await SecurityApi.init();
   if(!SecurityApi.isServerMode()&&!SecurityApi.isAccountCloud())document.body.classList.add('local-test-mode');
   TabletManager.init();Auth.init();Operation.init();History.init();MyPallets.init();LoginAnimation.init();ProductionRequests.init();
-  SeleneIntegration.init();UsersAdmin.init();Reports.init();Audit.init();Dashboard.init();Notifications.init();
+  UsersAdmin.init();Reports.init();Audit.init();Dashboard.init();Notifications.init();
   DataSync.init();DataTools.init();TechnicalPanel.init()
   UI.$('menuButton').addEventListener('click',UI.openMenu);
   UI.$('closeMenu').addEventListener('click',UI.closeMenu);

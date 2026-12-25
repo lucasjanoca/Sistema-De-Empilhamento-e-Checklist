@@ -95,7 +95,7 @@ function createClient(backend) {
     document: {
       addEventListener(name, listener) { listeners.set(name, listener); }
     },
-    localStorage: { setItem() {} },
+    EmpMode: { local: false, storage: { setItem() {} } },
     location: { protocol: 'https:' },
     Operation: { renderAll() {}, resumeMovementTimers() {} },
     Dashboard: { render() {} }, Notifications: { render() {} },
