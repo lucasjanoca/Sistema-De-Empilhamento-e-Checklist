@@ -1,4 +1,4 @@
-// Simula atraso/falha de rede sem escrever na API interna da Selene.
+// Simula atraso/falha de rede.
 // Usa os métodos reais de renderização e início do movimento extraídos do bundle.
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -44,7 +44,7 @@ const context={
     save:opts=>saves.push(opts),
     addAudit:(...args)=>history.push(['audit',...args])
   },
-  SeleneIntegration:{currentRequests:()=>data.requests,hasLiveData:()=>true,canOfficialMove:()=>false},
+  PalletSource:{currentRequests:()=>data.requests},
   UI:{
     $:id=>elements[id],
     toast:message=>messages.push(message)
