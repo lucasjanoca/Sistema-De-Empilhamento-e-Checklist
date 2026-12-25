@@ -1,6 +1,6 @@
 /* Histórico de paletes do sistema InfoTech.
  * Somente leitura de dados já autorizados e carregados pela aplicação.
- * Os botões usam a operação existente; não fazem chamadas diretas à API da Selene.
+ * Os botões usam a operação existente.
  */
 (() => {
   'use strict';
@@ -20,7 +20,7 @@
       .map(n => String(n).padStart(2,'0')).join(':');
   }
   function render(id,open=true){
-    const req = SeleneIntegration.currentRequests().find(item => item.id === id);
+    const req = PalletSource.currentRequests().find(item => item.id === id);
     if(!req){
       if(dialog.open) dialog.close();
       return;
@@ -40,8 +40,10 @@
     $('palletDetailsEquipment').textContent = req.lastHandledTablet || 'Não informado';
     $('palletDetailsCreated').textContent = req.createdAt ? fmt(req.createdAt) : 'Não informado';
 
-    // Só mostrar eventos oficiais: não confundir histórico local com a Selene.
-    const history = [];
+    const history = (AppState.getData().history || [])
+      .filter(item => item.address === req.address &&
+        (!knownNumbers.size || knownNumbers.has(String(item.requestNumber || ''))))
+      .sort((a,b) => Number(a.time) - Number(b.time));
     $('palletDetailsHistory').innerHTML = history.length ? history.map((item,index) => {
       const last = index ? history[index-1] : null;
       const elapsed = last ? span(Number(item.time || 0)-Number(last.time || 0)) : '—';
@@ -49,9 +51,9 @@
         '</td><td>' + esc(fmt(item.time)) +
         '</td><td>' + esc(elapsed) +
         '</td><td>' + esc(item.action || '—') + '</td></tr>';
-    }).join('') : '<tr><td colspan="4">O histórico oficial desta requisição ainda não está conectado.</td></tr>';
+    }).join('') : '<tr><td colspan="4">Nenhuma movimentação registrada para este palete.</td></tr>';
 
-    const permitted = Permissions.can('operate',AppState.getUser()) && !req.external;
+    const permitted = Permissions.can('operate',AppState.getUser());
     const labels = {
       waiting:'Iniciar descida ↓',ready:'Iniciar subida ↑',
       lowering:'Cancelar descida',returning:'Cancelar subida'
@@ -61,25 +63,25 @@
     const button = $('palletDetailsAction');
     const label = permitted ? labels[req.status] : '';
     button.hidden = !label;
-    button.textContent = label || '';
+    button.textContent = label ? label : '';
     button.dataset.id = String(req.id);
     dialog.dataset.id = String(req.id);
     if(open && !dialog.open) dialog.showModal();
   }
 
-  document.addEventListener('selene:pallet-details', event => {
+  document.addEventListener('empilhadores:pallet-details', event => {
     const id = Number(event.detail?.id);
     if(Number.isSafeInteger(id)) render(id);
   });
-  document.addEventListener('selene:pallet-state-updated', () => {
+  document.addEventListener('empilhadores:pallet-state-updated', () => {
     if(dialog.open) render(Number(dialog.dataset.id),false);
   });
   $('palletDetailsClose').addEventListener('click', () => dialog.close());
   $('palletDetailsAction').addEventListener('click', () => {
     const id = Number(dialog.dataset.id);
-    const current = SeleneIntegration.currentRequests().find(req => req.id === id);
+    const current = PalletSource.currentRequests().find(req => req.id === id);
     dialog.close();
-    if(!current || current.external || !Permissions.can('operate',AppState.getUser())) return;
-    document.dispatchEvent(new CustomEvent('selene:pallet-action',{detail:{id}}));
+    if(!current || !Permissions.can('operate',AppState.getUser())) return;
+    document.dispatchEvent(new CustomEvent('empilhadores:pallet-action',{detail:{id}}));
   });
 })();
