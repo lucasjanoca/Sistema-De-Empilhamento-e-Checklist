@@ -4,6 +4,9 @@
   const SUPABASE_URL='https://yncspxfsvlqdnodlsosb.supabase.co';
   const PUBLISHABLE_KEY='sb_publishable_jALAHHuvrV5oxj2mugWTCQ_stD_vFyN';
   const EMP_API=SUPABASE_URL+'/functions/v1/empilhadores-api';
+  // Reserva de equipamentos e cadastro de contas ficam em uma função própria.
+  const DEVICE_API=SUPABASE_URL+'/functions/v1/empilhadores-equipamentos';
+  const DEVICE_ACTIONS=new Set(['device-claim','device-renew','device-release','create-user']);
   const CHECKLIST_API=SUPABASE_URL+'/functions/v1/checklist-api';
   const SESSION_KEY='infotech_emp_supabase_session_v1';
   const CHECKLIST_SESSION_KEY='infotech_checklist_session_v1';
@@ -15,9 +18,11 @@
   function normalizeMatricula(value){
     return String(value||'').replace(/\D/g,'');
   }
-  function emailFor(matricula){
+  // Contas novas usam o domínio da InfoTech; o segundo só atende contas antigas ainda não migradas.
+  const ACCOUNT_DOMAINS=['empilhadores.infotech-io.com.br','empilhadores.selene.local'];
+  function emailFor(matricula,domain=ACCOUNT_DOMAINS[0]){
     const m=normalizeMatricula(matricula);
-    return m ? m+'@empilhadores.selene.local' : '';
+    return m ? m+'@'+domain : '';
   }
   function toAuthPassword(value){
     const raw=String(value||'');
@@ -84,7 +89,7 @@
   }
   async function invokeEmp(action,payload={},retry=true){
     const current=await ensureSession();
-    const response=await fetch(EMP_API,{
+    const response=await fetch(DEVICE_ACTIONS.has(action)?DEVICE_API:EMP_API,{
       method:'POST',
       headers:authHeaders({Authorization:'Bearer '+current.access_token}),
       body:JSON.stringify({action,...payload}),
@@ -119,12 +124,14 @@
   async function login(matricula,senha){
     const email=emailFor(matricula);
     if(!email||!senha) throw new Error('Preencha o crachá e a senha.');
-    const response=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{
+    const enter=address=>fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{
       method:'POST',
       headers:authHeaders(),
-      body:JSON.stringify({email,password:toAuthPassword(senha)}),
+      body:JSON.stringify({email:address,password:toAuthPassword(senha)}),
       cache:'no-store'
     });
+    let response=await enter(email);
+    if(response.status===400) response=await enter(emailFor(matricula,ACCOUNT_DOMAINS[1]));
     let payload;
     try{payload=await readJson(response)}catch(error){
       if(error.status===400||error.status===401) throw new Error('Senha ou crachá incorreto.');
@@ -167,6 +174,16 @@
   async function deleteUser(matricula){return invokeEmp('delete-user',{matricula})}
   async function getOperationalState(){return invokeEmp('state-get')}
   async function saveOperationalState(snapshot,expectedRevision=null){return invokeEmp('state-save',{snapshot,expectedRevision})}
+  // O servidor decide quem está com cada equipamento; o navegador nunca decide sozinho.
+  async function claimDevice({deviceId,previousDeviceId='',previousLeaseId=''}) {
+    return invokeEmp('device-claim',{deviceId:String(deviceId),previousDeviceId:String(previousDeviceId),previousLeaseId:String(previousLeaseId)});
+  }
+  async function renewDevice({deviceId,leaseId}) {
+    return invokeEmp('device-renew',{deviceId:String(deviceId),leaseId:String(leaseId)});
+  }
+  async function releaseDevice({deviceId,leaseId}) {
+    return invokeEmp('device-release',{deviceId:String(deviceId),leaseId:String(leaseId)});
+  }
   async function acquirePalletLock(request,direction,deviceName=''){
     return invokeEmp('lock-acquire',{
       address:String(request?.address||request?.id||''),
@@ -241,6 +258,7 @@
     deleteUser,
     getOperationalState,
     saveOperationalState,
+    claimDevice, renewDevice, releaseDevice,
     acquirePalletLock,
     releasePalletLock,
     addAudit,

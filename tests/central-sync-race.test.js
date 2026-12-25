@@ -1,6 +1,6 @@
 'use strict';
 
-// Simula dois clientes e a API central; não acessa contas, paletes ou rede corporativa.
+// Simula dois clientes e a API central; não acessa contas, paletes ou servidores reais.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
