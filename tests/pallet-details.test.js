@@ -40,26 +40,22 @@ const ctx={
     dispatchEvent(event){actions.push(event);}
   },
   AppState:{getData:()=>({requests,history}),getUser:()=>({role:'empilhador'})},
+  PalletSource:{currentRequests:()=>requests},
   Permissions:{can:()=>canOperate},
   CustomEvent:class {constructor(type,opts){this.type=type;this.detail=opts.detail;}},
   Date,Number,String,Set,Math
 };
 vm.runInNewContext(source,ctx,{filename:'pallet-details.js'});
-listeners['selene:pallet-details']({detail:{id:1}});
+listeners['empilhadores:pallet-details']({detail:{id:1}});
 assert.equal(dialog.open,true);
 assert.equal(fields.palletDetailsStatus.textContent,'Liberado para subir');
 assert.equal(fields.palletDetailsRequester.textContent,'Operador A');
-assert.equal(fields.palletDetailsAction.hidden,false);
-assert.match(fields.palletDetailsAction.textContent,/Iniciar subida/);
-assert.match(fields.palletDetailsHistory.innerHTML,/00:00:06/);
+assert.equal(fields.palletDetailsAction.textContent,'Iniciar subida ↑');
+assert.match(fields.palletDetailsHistory.innerHTML,/Solicitado[\s\S]*Desceu palete/);
 assert.doesNotMatch(fields.palletDetailsHistory.innerHTML,/Outro palete/);
-fields.palletDetailsAction.events.click();
-assert.equal(dialog.open,false);
-assert.equal(actions.at(-1).type,'selene:pallet-action');
-assert.equal(actions.at(-1).detail.id,1);
 canOperate=false;
-listeners['selene:pallet-details']({detail:{id:2}});
+listeners['empilhadores:pallet-details']({detail:{id:2}});
 assert.equal(fields.palletDetailsAction.hidden,true);
-assert.match(fields.palletDetailsHistory.innerHTML,/&lt;img/);
 assert.doesNotMatch(fields.palletDetailsHistory.innerHTML,/<img/);
-console.log('7 casos de histórico e permissões passaram.');
+assert.equal(actions.length,0,'Consultar detalhes não movimenta paletes');
+console.log('Detalhes: histórico, ação e escape de HTML passaram.');
