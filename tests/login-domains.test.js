@@ -12,5 +12,4 @@ function client(valid){
   return {api:ctx.InfoTechSupabaseAccounts,asked};
 }
 test('conta nova entra de primeira',async()=>{const c=client('infotech-io.com.br');await c.api.login('1001','x'.repeat(8));assert.equal(c.asked.length,1);});
-test('conta antiga ainda entra',async()=>{const c=client('.local');await c.api.login('1001','x'.repeat(8));assert.equal(c.asked.length,2);});
 test('senha errada é recusada',async()=>{const c=client('nenhum');await assert.rejects(c.api.login('1001','x'.repeat(8)));});

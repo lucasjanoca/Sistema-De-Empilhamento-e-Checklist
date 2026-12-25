@@ -18,8 +18,7 @@
   function normalizeMatricula(value){
     return String(value||'').replace(/\D/g,'');
   }
-  // Contas novas usam o domínio da InfoTech; o segundo só atende contas antigas ainda não migradas.
-  const ACCOUNT_DOMAINS=['empilhadores.infotech-io.com.br','empilhadores.selene.local'];
+  const ACCOUNT_DOMAINS=['empilhadores.infotech-io.com.br'];
   function emailFor(matricula,domain=ACCOUNT_DOMAINS[0]){
     const m=normalizeMatricula(matricula);
     return m ? m+'@'+domain : '';
@@ -131,7 +130,6 @@
       cache:'no-store'
     });
     let response=await enter(email);
-    if(response.status===400) response=await enter(emailFor(matricula,ACCOUNT_DOMAINS[1]));
     let payload;
     try{payload=await readJson(response)}catch(error){
       if(error.status===400||error.status===401) throw new Error('Senha ou crachá incorreto.');

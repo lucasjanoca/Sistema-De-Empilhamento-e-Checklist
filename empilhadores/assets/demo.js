@@ -1,10 +1,10 @@
 /* Modo de execução do sistema.
- * Endereço normal: login e dados reais, como sempre.
- * Endereço com ?demo: tudo em memória, com dados inventados; nada sai do navegador.
+ * O sistema abre direto, sem crachá nem senha: tudo em memória, com dados inventados; nada sai do navegador.
+ * Para ligar a operação real de um cliente, troque `demo` para false e volte a carregar shared/supabase-accounts.js.
  */
 (() => {
   'use strict';
-  const demo = new URLSearchParams(location.search).has('demo');
+  const demo = true;
   function memory(){
     const items = new Map();
     return {
@@ -15,7 +15,7 @@
   globalThis.EmpMode = {
     demo, local:demo || location.protocol==='file:',
     storage:demo?memory():globalThis.localStorage, session:demo?memory():globalThis.sessionStorage,
-    exit(){ if(demo) location.assign(location.pathname); else location.reload(); }
+    exit(){ location.reload(); }
   };
   if(!demo) return;
 
@@ -76,7 +76,8 @@
   document.documentElement.classList.add('demo-mode');
   document.addEventListener('DOMContentLoaded',()=>{
     const bar=document.createElement('div');bar.className='demo-bar';
-    bar.innerHTML='<span>Demonstração com dados inventados</span><nav><a href="../checklist/?demo">Ver o Checklist</a><a class="demo-cta" target="_blank" rel="noopener noreferrer" href="https://wa.me/5515997696477?text=Ol%C3%A1%2C%20InfoTech%21%20Testei%20a%20demonstra%C3%A7%C3%A3o%20do%20Sistema%20de%20Empilhadores%20e%20quero%20algo%20parecido.">Quero algo parecido</a></nav>';
+    bar.innerHTML='<span>Demonstração com dados inventados</span><nav><a href="../checklist/">Ver o Checklist</a><a class="demo-cta" target="_blank" rel="noopener noreferrer" href="https://wa.me/5515997696477?text=Ol%C3%A1%2C%20InfoTech%21%20Testei%20a%20demonstra%C3%A7%C3%A3o%20do%20Sistema%20de%20Empilhadores%20e%20quero%20algo%20parecido.">Quero algo parecido</a></nav>';
     document.body.prepend(bar);
+    const out=document.getElementById('logoutButton');if(out){out.textContent='Recomeçar';out.title='Volta a demonstração ao início';}
   });
 })();
