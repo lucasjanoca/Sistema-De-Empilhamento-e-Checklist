@@ -50,6 +50,16 @@
     }
   }
 
+  function scheduleGhostPaint(g) {
+    if(g.paintRaf !== null) return;
+    // Atualiza no máximo uma vez por frame, inclusive em mouse de polling elevado.
+    g.paintRaf = requestAnimationFrame(() => {
+      g.paintRaf = null;
+      if(gesture !== g || !g.dragging) return;
+      positionGhost(g);
+    });
+  }
+
   function autoScroll(g) {
     // Só solicita novos frames quando o cursor está perto das bordas e há rolagem.
     if(g.raf !== null) return;
@@ -101,7 +111,8 @@
 
   function cleanUp(g) {
     if (!g) return;
-    if (g.raf) cancelAnimationFrame(g.raf);
+    if (g.raf !== null) cancelAnimationFrame(g.raf);
+    if (g.paintRaf !== null) cancelAnimationFrame(g.paintRaf);
     g.ghost?.remove();
     g.source.classList.remove('pallet-drag-source');
     scroller.classList.remove('pallet-dragging');
@@ -119,7 +130,7 @@
         (event.pointerType === 'mouse' && event.button !== 0)) return;
 
     const card = event.target.closest(selector);
-    if (!card || !grid.contains(card) || card.dataset.external === 'true') return;
+    if (!card || !grid.contains(card)) return;
     const rect = card.getBoundingClientRect();
 
     gesture = {
@@ -131,7 +142,7 @@
       offsetX: event.clientX - rect.left,
       offsetY: event.clientY - rect.top,
       width: rect.width, height: rect.height,
-      dragging: false, ghost: null, raf: null
+      dragging: false, ghost: null, raf: null, paintRaf: null
     };
     try { card.setPointerCapture(event.pointerId); } catch {}
   }
@@ -155,7 +166,7 @@
     }
     if (g.dragging) {
       if (event.cancelable) event.preventDefault();
-      positionGhost(g);
+      scheduleGhostPaint(g);
       autoScroll(g);
     }
   });
@@ -176,7 +187,7 @@
 
     if (droppedOnTarget && stillInSource && Number.isSafeInteger(requestId)) {
       document.dispatchEvent(new CustomEvent(
-        direction === 'down' ? 'selene:pallet-dropped-down' : 'selene:pallet-dropped-up',
+        direction === 'down' ? 'empilhadores:pallet-dropped-down' : 'empilhadores:pallet-dropped-up',
         { detail: { id: requestId } }
       ));
     }
