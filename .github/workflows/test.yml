@@ -28,7 +28,7 @@ jobs:
       - name: Testar sincronização entre PC e tablet com concorrência
         run: node --test tests/central-sync-race.test.js
       - name: Testar reserva exclusiva de equipamentos
-        run: node --test tests/device-exclusivity.test.js
+        run: node --test tests/device-exclusivity.test.js tests/login-domains.test.js
       - name: Simular o movimento com mouse
         run: node tests/pallet-drag.test.js
       - name: Testar histórico e controle de acesso

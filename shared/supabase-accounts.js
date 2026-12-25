@@ -18,9 +18,11 @@
   function normalizeMatricula(value){
     return String(value||'').replace(/\D/g,'');
   }
-  function emailFor(matricula){
+  // Contas novas usam o domínio da InfoTech; o segundo só atende contas antigas ainda não migradas.
+  const ACCOUNT_DOMAINS=['empilhadores.infotech-io.com.br','empilhadores.selene.local'];
+  function emailFor(matricula,domain=ACCOUNT_DOMAINS[0]){
     const m=normalizeMatricula(matricula);
-    return m ? m+'@empilhadores.infotech-io.com.br' : '';
+    return m ? m+'@'+domain : '';
   }
   function toAuthPassword(value){
     const raw=String(value||'');
@@ -122,12 +124,14 @@
   async function login(matricula,senha){
     const email=emailFor(matricula);
     if(!email||!senha) throw new Error('Preencha o crachá e a senha.');
-    const response=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{
+    const enter=address=>fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{
       method:'POST',
       headers:authHeaders(),
-      body:JSON.stringify({email,password:toAuthPassword(senha)}),
+      body:JSON.stringify({email:address,password:toAuthPassword(senha)}),
       cache:'no-store'
     });
+    let response=await enter(email);
+    if(response.status===400) response=await enter(emailFor(matricula,ACCOUNT_DOMAINS[1]));
     let payload;
     try{payload=await readJson(response)}catch(error){
       if(error.status===400||error.status===401) throw new Error('Senha ou crachá incorreto.');
