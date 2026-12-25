@@ -1,15 +1,14 @@
 # Sistema de Empilhadores e Checklist — InfoTech.io
 
-Produto próprio da InfoTech.io para gestão de paletes: login por crachá, seleção de equipamento, corredores, painel, requisições, histórico, auditoria e Checklist de equipamentos.
+Produto próprio da InfoTech.io para gestão de paletes: equipamentos, corredores, painel, requisições, histórico, auditoria e Checklist.
 
 ## Endereços
 
-- [Demonstração aberta dos paletes](https://lucasjanoca.github.io/Sistema-De-Empilhamento-e-Checklist/empilhadores/?demo)
-- [Demonstração aberta do Checklist](https://lucasjanoca.github.io/Sistema-De-Empilhamento-e-Checklist/checklist/?demo)
-- [Sistema com login](https://lucasjanoca.github.io/Sistema-De-Empilhamento-e-Checklist/empilhadores/)
+- [Paletes](https://infotech-io.com.br/sistemas/empilhadores/)
+- [Checklist](https://infotech-io.com.br/sistemas/checklist/)
 
-## Como a demonstração funciona
+## Como funciona
 
-Com `?demo` no endereço, `empilhadores/assets/demo.js` troca o banco e o armazenamento por memória da página e carrega dados inventados. Nenhuma chamada é feita ao Supabase e tudo volta ao início ao recarregar.
+O sistema abre direto, sem crachá e sem senha, com dados inventados. `empilhadores/assets/demo.js` guarda tudo na memória da página: nenhuma chamada é feita ao servidor e tudo volta ao início ao recarregar.
 
-Sem `?demo`, o sistema usa as contas e os dados do Supabase.
+`shared/supabase-accounts.js` guarda a ligação com o servidor para quando um cliente contratar a operação real. As páginas publicadas não carregam esse arquivo.

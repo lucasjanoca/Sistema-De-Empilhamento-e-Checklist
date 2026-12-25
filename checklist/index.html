@@ -45,7 +45,7 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
 </head>
 <body>
 
-<section class="login-shell" id="loginScreen">
+<section class="login-shell hidden" id="loginScreen">
   <div class="login-card">
     <div class="login-brand"><div class="login-logo">CK</div><div><h1>Checklist Operacional CD</h1><small>InfoTech • acesso integrado</small></div></div>
     <h2>Acesso por código</h2>
@@ -55,8 +55,6 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
       <button class="btn primary" style="width:100%" type="submit">Entrar no Checklist</button>
       <div class="login-error hidden" id="loginError">Código inválido.</div>
     </form>
-    <div class="demo-hint"><b>Como funciona:</b><br>1. Abra o Sistema de Empilhadores.<br>2. Gere um código de 6 dígitos.<br>3. Digite o código aqui em até 2 minutos.<br><br><a href="../empilhadores/" style="color:var(--green);font-weight:900">Gerar código no Sistema de Empilhadores →</a></div>
-    <a class="btn ghost" style="display:block;text-align:center;text-decoration:none;margin-top:14px" href="?demo">Ver demonstração, sem código</a>
     <div class="version">Integração por código • válido por 2 minutos • uso único</div>
   </div>
 </section>
@@ -82,7 +80,7 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
       <button data-admin-page="settings">⚙ Configurações</button>
       <div class="sep"></div>
       <button id="backToOperation">← Voltar para operação</button>
-      <button class="danger-link" id="sideLogout">⏻ Sair</button>
+      <button class="danger-link" id="sideLogout">Recomeçar</button>
     </nav>
     <div class="sidebar-foot">InfoTech • protótipo local • dados demonstrativos</div>
   </aside>
@@ -97,7 +95,7 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
         <div class="chip"><b id="userName">Usuário</b></div>
         <div class="chip"><b id="roleName">Perfil</b></div>
         <div class="chip"><b>Turno:</b> T3 • 21:30–05:00</div>
-        <button class="btn ghost small" id="logoutBtn">Sair</button>
+        <button class="btn ghost small" id="logoutBtn">Recomeçar</button>
       </div>
     </header>
 
@@ -233,8 +231,6 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
 </dialog>
 
 <div class="toast" id="toast"></div>
-
-<script src="../shared/supabase-accounts.js?v=20260929-1"></script>
 <script src="../shared/access-code.js?v=20260926-1"></script>
 <script>
 (()=>{
@@ -306,7 +302,7 @@ function applyUser(){
   $('#sideRole').textContent=currentUser.role==='adm'?'Administrador / TI':'Operador';
   if(currentUser.role!=='adm') closeSidebar();
 }
-function logout(){currentUser=null;InfoTechAccessCode.clearSession();$('#appScreen').classList.add('hidden');$('#loginScreen').classList.remove('hidden');$('#accessCode').value='';closeSidebar();}
+function logout(){location.reload();}
 
 function openSidebar(){if(currentUser?.role!=='adm')return;$('#sidebar').classList.add('open');$('#backdrop').classList.add('show')}
 function closeSidebar(){$('#sidebar').classList.remove('open');$('#backdrop').classList.remove('show')}
@@ -431,15 +427,13 @@ $('#resolveAllDemo').addEventListener('click',()=>{issues.forEach(i=>{if(i.statu
 $('#downloadAudit').addEventListener('click',()=>toast('Visualização: exportação de auditoria depende do servidor.'));$('#newTemplateBtn').addEventListener('click',()=>toast('Nova versão de modelo simulada.'));$('#reportCsv').addEventListener('click',()=>toast('Visualização: CSV depende do servidor.'));$('#reportPdf').addEventListener('click',()=>window.print());$('#backupBtn').addEventListener('click',()=>toast('Backup de teste concluído (simulação).'));$('#healthBtn').addEventListener('click',()=>{$('#healthResult').textContent='Interface: OK • Dados locais: OK • Perfis: OK • Histórico: OK • Backend: não conectado (modo visualização)'});$('#saveUiSettings').addEventListener('click',()=>{const n=$('#gridSetting').value;document.documentElement.style.setProperty('--battery-cols',n);toast('Preferência visual salva somente nesta sessão de teste.')});
 
 $('#todayText').textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});$('#serverTime').textContent='servidor '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});refreshEquipmentSelect('bateria','bat01');calcKPIs();renderEquipment();renderHistory();renderAdmin();
-if(new URLSearchParams(location.search).has('demo')){
-  // Demonstração aberta: entra direto, com dados inventados e só na memória da página.
+{
+  // Entra direto, sem código: dados inventados e só na memória da página.
   const bar=document.createElement('div');bar.className='demo-bar';
-  bar.innerHTML='<span>Demonstração com dados inventados</span><nav><a href="../empilhadores/?demo">Ver os paletes</a><a class="demo-cta" target="_blank" rel="noopener noreferrer" href="https://wa.me/5515997696477?text=Ol%C3%A1%2C%20InfoTech%21%20Testei%20a%20demonstra%C3%A7%C3%A3o%20do%20Checklist%20e%20quero%20algo%20parecido.">Quero algo parecido</a></nav>';
+  bar.innerHTML='<span>Demonstração com dados inventados</span><nav><a href="../empilhadores/">Ver os paletes</a><a class="demo-cta" target="_blank" rel="noopener noreferrer" href="https://wa.me/5515997696477?text=Ol%C3%A1%2C%20InfoTech%21%20Testei%20a%20demonstra%C3%A7%C3%A3o%20do%20Checklist%20e%20quero%20algo%20parecido.">Quero algo parecido</a></nav>';
   document.body.prepend(bar);
   enterWithIdentity({name:'Rafael Moura',matricula:'1001',role:'adm'});
-  return;
 }
-const restoredSession=InfoTechAccessCode.currentSession();if(restoredSession?.identity)enterWithIdentity(restoredSession.identity);
 })();
 </script>
 </body>

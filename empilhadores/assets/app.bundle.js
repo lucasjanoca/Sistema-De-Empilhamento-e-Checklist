@@ -553,6 +553,27 @@ const TabletManager = (() => {
   const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
   let heartbeatTimer = null;
   let forceSelection = false;
+  let selecting = false;
+  let renewing = false;
+  function cloudDeviceLease(){
+    return SecurityApi.isAccountCloud();
+  }
+  // O resultado remoto é autoritativo somente se trouxer uma concessão
+  // verificada pelo servidor. Um snapshot local nunca concede exclusividade.
+  function validLease(result,device,user,leaseId=''){
+    return Boolean(result?.ok===true &&
+      String(result.deviceId||'')===String(device.id) &&
+      String(result.matricula||'')===String(user.matricula) &&
+      typeof result.leaseId==='string' && result.leaseId.length>=16 &&
+      (!leaseId || result.leaseId===leaseId) &&
+      Number.isFinite(Number(result.expiresAt)) && Number(result.expiresAt)>Date.now());
+  }
+  function revokeSelection(message){
+    AppState.clearTablet();
+    updateBadge();
+    if(message) UI.toast(message);
+    openSelector({force:true});
+  }
   function normalizeName(value){
     return String(value || '').trim().replace(/\s+/g,' ');
   }
@@ -637,7 +658,10 @@ const TabletManager = (() => {
     UI.toast(`${device.name} removido.`);
     return true;
   }
-  function select(name, options={}){
+  async function select(name, options={}){
+    if(selecting) return false;
+    selecting=true;
+    try{
     const user=AppState.getUser();
     if(!user) return false;
     if(typeof Operation!=='undefined' && Operation.hasActiveMovement?.(user)){
@@ -658,8 +682,38 @@ const TabletManager = (() => {
     const data=AppState.getData();
     const previous=AppState.getTablet();
     const existing=assignmentFor(device.name);
-    if(existing && isActive(existing) && existing.userMatricula!==user.matricula){
+    if(!cloudDeviceLease() && existing && isActive(existing) && existing.userMatricula!==user.matricula){
       UI.toast(`${device.name} está em uso por ${existing.userName||existing.userMatricula}. Escolha outro equipamento.`);
+      return false;
+    }
+    let lease=null;
+    if(cloudDeviceLease()){
+      // A exclusividade não pode ser decidida pelo navegador: a Edge Function
+      // deve reservar o equipamento atomicamente e rejeitar disputa (HTTP 409).
+      try{
+        const claim=await globalThis.InfoTechSupabaseAccounts.claimDevice({
+          deviceId:device.id,
+          previousDeviceId:previous?.id||'',
+          previousLeaseId:previous?.leaseId||''
+        });
+        if(!validLease(claim,device,user)){
+          UI.toast('Reserva do equipamento não confirmada pelo servidor. Tente novamente.');
+          return false;
+        }
+        lease=claim;
+      }catch(error){
+        UI.toast(error?.status===409
+          ? 'Equipamento em uso por outro funcionário. Selecione outro.'
+          : 'Não foi possível verificar a ocupação no servidor. Nenhum equipamento foi reservado.');
+        return false;
+      }
+    }
+    // Revalidar sessão após a chamada remota; logout no meio da consulta
+    // não pode transformar uma resposta tardia em seleção ativa.
+    if(AppState.getUser()?.matricula!==user.matricula){
+      if(lease) try{
+        await globalThis.InfoTechSupabaseAccounts.releaseDevice({deviceId:device.id,leaseId:lease.leaseId});
+      }catch{}
       return false;
     }
     const now=Date.now();
@@ -683,28 +737,65 @@ const TabletManager = (() => {
     entry.active=true;
     entry.endedAt=null;
     data.productionRequests.filter(item=>item.userMatricula===user.matricula && item.status==='open').forEach(item=>{ item.tabletName=device.name; });
-    AppState.setTablet({id:device.id,name:device.name,selectedAt:now});
+    AppState.setTablet({id:device.id,name:device.name,selectedAt:now,
+      ...(lease?{leaseId:lease.leaseId,expiresAt:Number(lease.expiresAt),leaseOwner:user.matricula}:{})});
     AppState.addAudit(previous?.name && previous.name!==device.name ? 'Tablet alterado' : 'Tablet selecionado', `${user.nome} → ${device.name}${replaced ? ` (substituiu ${replaced})` : ''}.`,{category:'acesso',save:false});
     AppState.save({source:'tablet'});
     updateBadge();
     renderAdminPanel();
     if(!options.silent) UI.toast(`${device.name} vinculado a ${user.nome}.`);
     return true;
+    }finally{selecting=false;}
   }
-  function releaseCurrent(reason='troca'){
+  async function releaseCurrent(reason='troca'){
     const user=AppState.getUser();
     const tablet=AppState.getTablet();
     if(!user || !tablet?.name) return;
+    if(cloudDeviceLease() && tablet.leaseId){
+      // Logout/troca apenas libera a concessão da sessão atual.
+      // O servidor deve validar dono e leaseId antes de liberar.
+      try{
+        await globalThis.InfoTechSupabaseAccounts.releaseDevice({deviceId:tablet.id,leaseId:tablet.leaseId});
+      }catch(error){
+        console.warn('Liberação remota indisponível; a concessão deve expirar no servidor.',error);
+      }
+    }
     const entry=assignmentFor(tablet.name);
     if(entry && entry.userMatricula===user.matricula){
       entry.active=false; entry.lastSeen=Date.now(); entry.endedAt=Date.now();
       AppState.save({source:'tablet'});
     }
   }
-  function heartbeat(){
+  async function heartbeat(){
     const user=AppState.getUser();
     const tablet=AppState.getTablet();
-    if(!user || !tablet?.name) return;
+    if(!user || !tablet?.name || renewing) return;
+    if(cloudDeviceLease()){
+      if(!tablet.leaseId || tablet.leaseOwner!==user.matricula){
+        revokeSelection('Equipamento sem reserva válida. Selecione novamente.');
+        return;
+      }
+      renewing=true;
+      try{
+        const device=deviceFor(tablet.name);
+        if(!device || !canUseDevice(user,device)){
+          revokeSelection('Equipamento indisponível. Selecione outro.');
+          return;
+        }
+        const result=await globalThis.InfoTechSupabaseAccounts.renewDevice({deviceId:tablet.id,leaseId:tablet.leaseId});
+        if(!validLease(result,device,user,tablet.leaseId)){
+          revokeSelection('Sua reserva expirou ou foi encerrada. Selecione novamente.');
+          return;
+        }
+        if(AppState.getTablet()?.leaseId!==tablet.leaseId || AppState.getUser()?.matricula!==user.matricula) return;
+        AppState.setTablet({...tablet,expiresAt:Number(result.expiresAt)});
+      }catch(error){
+        // Queda rápida de internet não tira o equipamento de quem ainda está dentro do prazo.
+        if(![401,403,409].includes(error?.status) && Number(tablet.expiresAt)>Date.now()) return;
+        revokeSelection('Não foi possível confirmar sua reserva no servidor. Selecione novamente quando a conexão voltar.');
+        return;
+      }finally{renewing=false;}
+    }
     const currentDevice=deviceFor(tablet.name);
     if(!currentDevice || !canUseDevice(user,currentDevice)){
       AppState.clearTablet();
@@ -753,7 +844,7 @@ const TabletManager = (() => {
     if(!dialog.open) dialog.showModal();
     setTimeout(()=>input.focus(),50);
   }
-  function ensureSelected(options={}){
+  async function ensureSelected(options={}){
     const user=AppState.getUser();
     if(!user) return;
     const current=AppState.getTablet();
@@ -762,7 +853,29 @@ const TabletManager = (() => {
     if(options.force || !current?.name || !currentDevice || !canUseDevice(user,currentDevice)){
       if(current?.name && (!currentDevice || !canUseDevice(user,currentDevice))) AppState.clearTablet();
       openSelector({force:true});
-    }else heartbeat();
+      return;
+    }
+    if(cloudDeviceLease()){
+      // Após recarregar a página, nunca tratar sessionStorage como prova.
+      // Limpar a seleção enquanto a concessão é revalidada no servidor.
+      AppState.clearTablet();
+      updateBadge();
+      if(!current.leaseId || current.leaseOwner!==user.matricula){
+        openSelector({force:true});
+        return;
+      }
+      try{
+        const renewed=await globalThis.InfoTechSupabaseAccounts.renewDevice({deviceId:current.id,leaseId:current.leaseId});
+        if(!validLease(renewed,currentDevice,user,current.leaseId) || AppState.getUser()?.matricula!==user.matricula)
+          throw new Error('Concessão de equipamento inválida.');
+        AppState.setTablet({...current,expiresAt:Number(renewed.expiresAt)});
+        updateBadge();
+      }catch{
+        openSelector({force:true});
+      }
+      return;
+    }
+    heartbeat();
   }
   function formatAgo(time){
     const diff=Math.max(0,Date.now()-Number(time||Date.now()));
@@ -823,12 +936,17 @@ const TabletManager = (() => {
     renderDeviceOptions();
     UI.$('currentTabletBadge')?.addEventListener('click',()=>openSelector({force:false}));
     UI.$('tabletCancelButton')?.addEventListener('click',()=>UI.$('tabletDialog')?.close());
-    UI.$('tabletForm')?.addEventListener('submit',event=>{
+    UI.$('tabletForm')?.addEventListener('submit',async event=>{
       event.preventDefault();
-      if(select(UI.$('tabletNameInput').value)){
-        forceSelection=false;
-        UI.$('tabletDialog').close();
-      }
+      const form=UI.$('tabletForm');
+      const submit=form?.querySelector('button[type="submit"]');
+      if(submit) submit.disabled=true;
+      try{
+        if(await select(UI.$('tabletNameInput').value)){
+          forceSelection=false;
+          UI.$('tabletDialog').close();
+        }
+      }finally{if(submit)submit.disabled=false;}
     });
     UI.$('tabletDialog')?.addEventListener('cancel',event=>{
       if(forceSelection || !AppState.getTablet()?.name) event.preventDefault();
@@ -850,7 +968,7 @@ const TabletManager = (() => {
       if(event.detail.name==='painel') renderAdminPanel();
       if(event.detail.name==='configuracoes') renderDeviceAdmin();
     });
-    heartbeatTimer=setInterval(heartbeat,60000);
+    heartbeatTimer=setInterval(()=>heartbeat().catch(error=>console.warn('Falha no heartbeat do equipamento:',error)),60000);
     updateBadge();
     renderDeviceAdmin();
   }
@@ -1108,7 +1226,7 @@ const Auth=(()=>{
         UI.toast('Aguarde ou cancele a movimentação de 10 segundos antes de sair.');
         return;
       }
-      TabletManager.releaseCurrent('logout');
+      await TabletManager.releaseCurrent('logout');
       if(!SecurityApi.isServerMode()&&!SecurityApi.isAccountCloud())AppState.addAudit('Logout realizado','Sessão encerrada.',{category:'acesso'});
       await SecurityApi.logout();AppState.clearUser();AppState.clearTablet();EmpMode.exit();
     });
@@ -2817,6 +2935,8 @@ const DataSync = (() => {
   let pollTimer=null;
   let lastRemoteUpdatedAt=0;
   let lastRemoteRevision=null;
+  let pushInFlight=null;
+  let localDirty=false;
 
   function cloud(){return typeof SecurityApi!=='undefined'&&SecurityApi.isAccountCloud();}
 
@@ -2850,8 +2970,15 @@ const DataSync = (() => {
     return response.status===204?null:response.json();
   }
 
-  async function push(){
-    if(!connected || applyingRemote || AppState.getData().settings?.centralSyncEnabled===false) return;
+  function push(){
+    if(!connected || applyingRemote || AppState.getData().settings?.centralSyncEnabled===false) return Promise.resolve();
+    // Só uma gravação central por vez. Uma edição durante a gravação será
+    // enviada depois, com a revisão já confirmada pelo servidor.
+    if(pushInFlight) return pushInFlight;
+    clearTimeout(pushTimer);
+    pushTimer=null;
+    localDirty=false;
+    pushInFlight=(async()=>{
     try{
       const snapshot=AppState.exportOperationalSnapshot();
       const result=await request('/snapshot',{method:'PUT',body:JSON.stringify(snapshot)});
@@ -2859,9 +2986,13 @@ const DataSync = (() => {
       lastRemoteUpdatedAt=at;
       lastRemoteRevision=Number(result?.revision ?? lastRemoteRevision ?? 0);
       AppState.getData().meta=AppState.getData().meta||{};
-      AppState.getData().meta.updatedAt=at;
       AppState.getData().meta.cloudInitialized=true;
-      try{EmpMode.storage.setItem('empilhamento_2_0_state_entrega_v2',JSON.stringify(AppState.getData()));}catch{}
+      // Uma alteração ocorrida enquanto a rede respondia não pode perder
+      // seu timestamp para o snapshot anterior.
+      if(!localDirty){
+        AppState.getData().meta.updatedAt=at;
+        try{EmpMode.storage.setItem('empilhamento_2_0_state_entrega_v2',JSON.stringify(AppState.getData()));}catch{}
+      }
       setStatus('online',cloud()?'Supabase sincronizado':'Dados centralizados');
       return result;
     }catch(error){
@@ -2877,10 +3008,19 @@ const DataSync = (() => {
       console.warn('Falha ao enviar dados ao servidor central:',error);
       throw error;
     }
+    })();
+    return pushInFlight.finally(()=>{
+      pushInFlight=null;
+      if(localDirty && connected){
+        clearTimeout(pushTimer);
+        pushTimer=setTimeout(()=>push().catch(()=>{}),500);
+      }
+    });
   }
 
   function schedulePush(){
     if(applyingRemote || !connected) return;
+    localDirty=true;
     clearTimeout(pushTimer);
     pushTimer=setTimeout(()=>push().catch(()=>{}),500);
   }
@@ -2907,15 +3047,24 @@ const DataSync = (() => {
   }
 
   async function pull(initial=false){
-    if(!connected || AppState.getData().settings?.centralSyncEnabled===false) return;
+    if(!connected || localDirty || pushInFlight || AppState.getData().settings?.centralSyncEnabled===false) return;
     try{
+      const previousRevision=lastRemoteRevision;
       const remote=await request('/snapshot');
+      // A consulta pode ter começado antes de uma edição neste dispositivo.
+      // Nunca importar uma resposta antiga sobre uma alteração ainda pendente.
+      if(localDirty || pushInFlight) return;
       if(!remote?.snapshot){
         if(initial) await push();
         return;
       }
       const remoteUpdatedAt=Number(remote.updatedAt || remote.snapshot.updatedAt || 0);
-      lastRemoteRevision=Number(remote.revision ?? lastRemoteRevision ?? 0);
+      const incomingRevision=remote.revision==null ? null : Number(remote.revision);
+      if(incomingRevision!==null && (!Number.isSafeInteger(incomingRevision) || incomingRevision<0))
+        throw new Error('Revisão central inválida.');
+      // Resposta antiga nunca deve reduzir a revisão reconhecida.
+      if(incomingRevision!==null && lastRemoteRevision!==null && incomingRevision<lastRemoteRevision) return;
+      if(incomingRevision!==null) lastRemoteRevision=incomingRevision;
       const localUpdatedAt=Number(AppState.getData().meta?.updatedAt || 0);
       const remoteInitialized=Boolean(remote.cloudInitialized||remote.snapshot?.data?.meta?.cloudInitialized);
       lastRemoteUpdatedAt=Math.max(lastRemoteUpdatedAt,remoteUpdatedAt);
@@ -2932,7 +3081,10 @@ const DataSync = (() => {
         return;
       }
 
-      if(remoteUpdatedAt>localUpdatedAt+50){
+      // Em aparelhos com relógios diferentes, a revisão do Supabase é mais
+      // confiável que comparar Date.now() do PC com Date.now() do tablet.
+      const newerRevision=incomingRevision!==null && previousRevision!==null && incomingRevision>previousRevision;
+      if(newerRevision || remoteUpdatedAt>localUpdatedAt+50){
         await applyRemote(remote,remoteUpdatedAt);
         setStatus('online',cloud()?'Dados atualizados do Supabase':'Dados atualizados do servidor');
       }
@@ -2973,17 +3125,28 @@ const DataSync = (() => {
     }
     if(!connected) await initialize();
     if(connected){
-      await pull(false);
-      await push();
-      UI.toast(cloud()?'Sincronização com Supabase concluída.':'Sincronização concluída.');
-      AppState.addAudit('Sincronização manual',cloud()?'Dados enviados e recebidos do Supabase.':'Dados enviados e recebidos do servidor local.',{category:'integracao'});
+      try{
+        if(pushInFlight) await pushInFlight;
+        if(localDirty){
+          const result=await push();
+          if(result?.conflict) return;
+        }else{
+          // Clicar em "Sincronizar agora" sem mudanças locais consulta o
+          // servidor, mas não sobrescreve a operação de outro equipamento.
+          await pull(false);
+        }
+        UI.toast(cloud()?'Sincronização com Supabase concluída.':'Sincronização concluída.');
+        AppState.addAudit('Sincronização manual',cloud()?'Consulta central concluída.':'Consulta ao servidor concluída.',{category:'integracao',save:false});
+      }catch(error){
+        UI.toast('Não foi possível sincronizar: '+String(error?.message||'erro de conexão'));
+      }
     }
   }
 
   function init(){
     document.addEventListener('app:state-saved',schedulePush);
     UI.$('forceCentralSync')?.addEventListener('click',forceSync);
-    initialize();
+    return initialize();
   }
 
   async function reconnect(){
