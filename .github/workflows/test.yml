@@ -1,5 +1,8 @@
 name: test
 
+permissions:
+  contents: read
+
 on:
   pull_request:
     branches: [main]
@@ -9,26 +12,29 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Obter arquivos
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Conferir sintaxe do JavaScript
         run: |
           node --check empilhadores/assets/app.bundle.js
           node --check empilhadores/assets/pallet-drag.js
+          node --check empilhadores/assets/demo.js
           node --check empilhadores/assets/pallet-details.js
           node --check tests/pallet-drag.test.js
           node --check tests/pallet-details.test.js
           node --check tests/pallet-pending.test.js
-          node --check tests/official-only.test.js
+      - name: Testar sincronização entre PC e tablet com concorrência
+        run: node --test tests/central-sync-race.test.js
+      - name: Testar reserva exclusiva de equipamentos
+        run: node --test tests/device-exclusivity.test.js tests/login-domains.test.js
       - name: Simular o movimento com mouse
         run: node tests/pallet-drag.test.js
       - name: Testar histórico e controle de acesso
         run: node tests/pallet-details.test.js
       - name: Testar movimentação imediata e lock atrasado
         run: node tests/pallet-pending.test.js
-      - name: Validar modo somente oficial
-        run: node tests/official-only.test.js
       - name: Validar regras operacionais e vinculação de arquivos
         run: |
           node <<'NODE'
@@ -45,10 +51,10 @@ jobs:
           assert.match(drag, /pallet-card\.waiting/);
           assert.match(drag, /pallet-card\.ready/);
           assert.match(drag, /isValidDrop\(event\.clientX, event\.clientY, g\.direction\)/);
-          assert.match(drag, /selene:pallet-dropped-down/);
-          assert.match(drag, /selene:pallet-dropped-up/);
+          assert.match(drag, /empilhadores:pallet-dropped-down/);
+          assert.match(drag, /empilhadores:pallet-dropped-up/);
           assert.match(drag, /pointercancel/);
-          assert.match(bundle, /request\.status !== requiredStatus \|\| request\.external/);
+          assert.match(bundle, /request\.status !== requiredStatus/);
           assert.match(bundle, /receivePalletDrop\(event, 'waiting'\)/);
           assert.match(bundle, /receivePalletDrop\(event, 'ready'\)/);
           assert.match(css, /touch-action: none/);
@@ -56,10 +62,10 @@ jobs:
           assert.match(html, /assets\/pallet-details\.js/);
           assert.match(html, /assets\/pallet-details\.css/);
           assert.match(html, /id="palletDetailsDialog"/);
-          assert.match(details, /selene:pallet-details/);
-          assert.match(details, /selene:pallet-action/);
-          assert.match(bundle, /document\.dispatchEvent\(new CustomEvent\('selene:pallet-details'/);
-          assert.match(bundle, /document\.addEventListener\('selene:pallet-action'/);
+          assert.match(details, /empilhadores:pallet-details/);
+          assert.match(details, /empilhadores:pallet-action/);
+          assert.match(bundle, /document\.dispatchEvent\(new CustomEvent\('empilhadores:pallet-details'/);
+          assert.match(bundle, /document\.addEventListener\('empilhadores:pallet-action'/);
           const timerArea = bundle.slice(bundle.indexOf('function startTimer(id)'),bundle.indexOf('function resumeMovementTimers()'));
           assert.doesNotMatch(timerArea,/AppState\.save\(/);
           assert.match(timerArea,/movementTicker/);
@@ -67,11 +73,9 @@ jobs:
           assert.match(bundle,/current\.status=direction==='down'\?'lowering':'returning'/);
           assert.match(bundle,/request\.status === 'lowering' \|\|/);
           assert.match(drag,/scheduleGhostPaint\(g\)/);
-          assert.match(bundle,/SeleneIntegration\.currentRequests\(\)/);
-          assert.match(bundle,/i\.num_req/);
-          assert.match(bundle,/i\.endereco_orig/);
-          assert.match(bundle,/Solicitações manuais desativadas/);
-          assert.match(bundle,/A leitura real exige servidor corporativo autorizado/);
-          assert.match(bundle,/Sem consulta à Selene/);
-          console.log('33 verificações de integração passaram.');
+          assert.match(bundle,/PalletSource\.currentRequests\(\)/);
+          assert.match(html,/assets\/demo\.js/);
+          assert.ok(html.indexOf('assets/demo.js') < html.indexOf('assets/app.bundle.js'));
+          assert.doesNotMatch(bundle,/senhaHash:'[0-9a-f]{64}'/);
+          console.log('Verificações de vinculação passaram.');
           NODE
