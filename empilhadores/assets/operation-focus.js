@@ -1,6 +1,6 @@
 (()=>{
   'use strict';
-  const KEY='site_selene_operation_focus_v20';
+  const KEY='empilhadores_operation_focus_v20';
   const $=id=>document.getElementById(id);
   const button=()=>$('operationFocusButton');
   const scrollBox=()=>$('palletUnifiedScroll');

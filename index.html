@@ -41,10 +41,11 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
 @media print{.topbar,.hero-actions,.toolbar,.nav,.sidebar,.backdrop,.footer-label,.foot .btn{display:none!important}body{background:#fff;color:#000}.app{max-width:none;padding:0}}
 </style>
 <link rel="stylesheet" href="shared/checklist-theme.css">
+<link rel="stylesheet" href="empilhadores/assets/demo.css?v=20261225-1">
 </head>
 <body>
 
-<section class="login-shell" id="loginScreen">
+<section class="login-shell hidden" id="loginScreen">
   <div class="login-card">
     <div class="login-brand"><div class="login-logo">CK</div><div><h1>Checklist Operacional CD</h1><small>InfoTech • acesso integrado</small></div></div>
     <h2>Acesso por código</h2>
@@ -54,7 +55,6 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
       <button class="btn primary" style="width:100%" type="submit">Entrar no Checklist</button>
       <div class="login-error hidden" id="loginError">Código inválido.</div>
     </form>
-    <div class="demo-hint"><b>Como funciona:</b><br>1. Abra o Sistema de Empilhadores.<br>2. Gere um código de 6 dígitos.<br>3. Digite o código aqui em até 2 minutos.<br><br><a href="empilhadores/" style="color:var(--green);font-weight:900">Gerar código no Sistema de Empilhadores →</a></div>
     <div class="version">Integração por código • válido por 2 minutos • uso único</div>
   </div>
 </section>
@@ -80,7 +80,7 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
       <button data-admin-page="settings">⚙ Configurações</button>
       <div class="sep"></div>
       <button id="backToOperation">← Voltar para operação</button>
-      <button class="danger-link" id="sideLogout">⏻ Sair</button>
+      <button class="danger-link" id="sideLogout">Recomeçar</button>
     </nav>
     <div class="sidebar-foot">InfoTech • protótipo local • dados demonstrativos</div>
   </aside>
@@ -89,13 +89,13 @@ dialog{width:min(580px,calc(100vw - 24px));border:1px solid var(--line);border-r
     <header class="topbar">
       <div class="top-left">
         <button class="btn ghost icon-btn hidden" id="menuBtn" aria-label="Abrir menu"><span>☰</span></button>
-        <div class="brand"><div class="logo">CK</div><div><h1>Checklist Operacional CD</h1><small>Selene • tablet / totem</small></div></div>
+        <div class="brand"><div class="logo">CK</div><div><h1>Checklist Operacional CD</h1><small>InfoTech • tablet / totem</small></div></div>
       </div>
       <div class="top-right">
         <div class="chip"><b id="userName">Usuário</b></div>
         <div class="chip"><b id="roleName">Perfil</b></div>
         <div class="chip"><b>Turno:</b> T3 • 21:30–05:00</div>
-        <button class="btn ghost small" id="logoutBtn">Sair</button>
+        <button class="btn ghost small" id="logoutBtn">Recomeçar</button>
       </div>
     </header>
 
@@ -246,30 +246,30 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 function uid(prefix='id'){return prefix+'_'+Date.now()+'_'+Math.random().toString(16).slice(2)}
 
 let users=[
-  {id:'u1',name:'Lucas',username:'Lucas',role:'adm',active:true},
-  {id:'u2',name:'Igor',username:'Igor',role:'emp',active:true}
+  {id:'u1',name:'Bianca Torres',username:'Bianca',role:'adm',active:true},
+  {id:'u2',name:'Rafael Moura',username:'Rafael',role:'emp',active:true}
 ];
 let equipment=[
-  {id:'bat01',code:'BAT-01',name:'Bateria 01',type:'bateria',status:'ok',water:'Cheio',liters:'2,5',operator:'Igor',obs:'Abastecimento concluído, conectores em boas condições.',lastCheck:'2026-09-01T01:50:00',active:true},
-  {id:'bat03',code:'BAT-03',name:'Bateria 03',type:'bateria',status:'warn',water:'Abastecer',liters:'0',operator:'Igor',obs:'Nível de água requer acompanhamento.',lastCheck:'2026-09-01T01:32:00',active:true},
-  {id:'bat05',code:'BAT-05',name:'Bateria 05',type:'bateria',status:'ok',water:'Cheio',liters:'1,8',operator:'Igor',obs:'Sem observações.',lastCheck:'2026-09-01T00:58:00',active:true},
-  {id:'bat06',code:'BAT-06',name:'Bateria 06',type:'bateria',status:'ok',water:'Cheio',liters:'2,0',operator:'Igor',obs:'Checklist finalizado.',lastCheck:'2026-09-01T00:41:00',active:true},
-  {id:'bat07',code:'BAT-07',name:'Bateria 07',type:'bateria',status:'crit',water:'Vazio',liters:'0',operator:'Igor',obs:'Sem água suficiente. Não liberar sem reabastecer.',lastCheck:'2026-09-01T00:20:00',active:true},
-  {id:'bat08',code:'BAT-08',name:'Bateria 08',type:'bateria',status:'ok',water:'Cheio',liters:'2,2',operator:'Igor',obs:'Sem observações.',lastCheck:'2026-09-01T01:10:00',active:true},
-  {id:'bat09',code:'BAT-09',name:'Bateria 09',type:'bateria',status:'warn',water:'Abastecer',liters:'0,5',operator:'Igor',obs:'Revisar novamente no próximo turno.',lastCheck:'2026-09-01T01:03:00',active:true},
-  {id:'bat10',code:'BAT-10',name:'Bateria 10',type:'bateria',status:'ok',water:'Cheio',liters:'1,4',operator:'Igor',obs:'Sem observações.',lastCheck:'2026-09-01T00:33:00',active:true},
-  {id:'emp01',code:'EMP-01',name:'Empilhadeira 01',type:'empilhadeira',status:'ok',operator:'Igor',obs:'Checklist em dia.',lastCheck:'2026-09-01T01:20:00',active:true},
-  {id:'emp03',code:'EMP-03',name:'Empilhadeira 03',type:'empilhadeira',status:'crit',operator:'Igor',obs:'Revisar condição dos cabos antes da próxima operação.',lastCheck:'2026-09-01T00:55:00',active:true},
-  {id:'toy01',code:'TOY-01',name:'Toyota 01',type:'empilhadeira',status:'ok',operator:'Igor',obs:'Sem observações.',lastCheck:'2026-09-01T01:14:00',active:true},
-  {id:'tab01',code:'TAB-01',name:'Tablet 01',type:'tablet',status:'ok',operator:'Lucas',obs:'Operacional.',lastCheck:'2026-09-01T01:37:00',active:true},
-  {id:'tab03',code:'TAB-03',name:'Tablet 03',type:'tablet',status:'warn',operator:'Lucas',obs:'Bateria descarregando mais rápido que o esperado.',lastCheck:'2026-09-01T00:48:00',active:true},
-  {id:'tab04',code:'TAB-04',name:'Tablet 04',type:'tablet',status:'ok',operator:'Lucas',obs:'Operacional.',lastCheck:'2026-09-01T01:25:00',active:true}
+  {id:'bat01',code:'BAT-01',name:'Bateria 01',type:'bateria',status:'ok',water:'Cheio',liters:'2,5',operator:'Rafael Moura',obs:'Abastecimento concluído, conectores em boas condições.',lastCheck:'2026-09-01T01:50:00',active:true},
+  {id:'bat03',code:'BAT-03',name:'Bateria 03',type:'bateria',status:'warn',water:'Abastecer',liters:'0',operator:'Rafael Moura',obs:'Nível de água requer acompanhamento.',lastCheck:'2026-09-01T01:32:00',active:true},
+  {id:'bat05',code:'BAT-05',name:'Bateria 05',type:'bateria',status:'ok',water:'Cheio',liters:'1,8',operator:'Rafael Moura',obs:'Sem observações.',lastCheck:'2026-09-01T00:58:00',active:true},
+  {id:'bat06',code:'BAT-06',name:'Bateria 06',type:'bateria',status:'ok',water:'Cheio',liters:'2,0',operator:'Rafael Moura',obs:'Checklist finalizado.',lastCheck:'2026-09-01T00:41:00',active:true},
+  {id:'bat07',code:'BAT-07',name:'Bateria 07',type:'bateria',status:'crit',water:'Vazio',liters:'0',operator:'Rafael Moura',obs:'Sem água suficiente. Não liberar sem reabastecer.',lastCheck:'2026-09-01T00:20:00',active:true},
+  {id:'bat08',code:'BAT-08',name:'Bateria 08',type:'bateria',status:'ok',water:'Cheio',liters:'2,2',operator:'Rafael Moura',obs:'Sem observações.',lastCheck:'2026-09-01T01:10:00',active:true},
+  {id:'bat09',code:'BAT-09',name:'Bateria 09',type:'bateria',status:'warn',water:'Abastecer',liters:'0,5',operator:'Rafael Moura',obs:'Revisar novamente no próximo turno.',lastCheck:'2026-09-01T01:03:00',active:true},
+  {id:'bat10',code:'BAT-10',name:'Bateria 10',type:'bateria',status:'ok',water:'Cheio',liters:'1,4',operator:'Rafael Moura',obs:'Sem observações.',lastCheck:'2026-09-01T00:33:00',active:true},
+  {id:'emp01',code:'EMP-01',name:'Empilhadeira 01',type:'empilhadeira',status:'ok',operator:'Rafael Moura',obs:'Checklist em dia.',lastCheck:'2026-09-01T01:20:00',active:true},
+  {id:'emp03',code:'EMP-03',name:'Empilhadeira 03',type:'empilhadeira',status:'crit',operator:'Rafael Moura',obs:'Revisar condição dos cabos antes da próxima operação.',lastCheck:'2026-09-01T00:55:00',active:true},
+  {id:'toy01',code:'TOY-01',name:'Toyota 01',type:'empilhadeira',status:'ok',operator:'Rafael Moura',obs:'Sem observações.',lastCheck:'2026-09-01T01:14:00',active:true},
+  {id:'tab01',code:'TAB-01',name:'Tablet 01',type:'tablet',status:'ok',operator:'Bianca Torres',obs:'Operacional.',lastCheck:'2026-09-01T01:37:00',active:true},
+  {id:'tab03',code:'TAB-03',name:'Tablet 03',type:'tablet',status:'warn',operator:'Bianca Torres',obs:'Bateria descarregando mais rápido que o esperado.',lastCheck:'2026-09-01T00:48:00',active:true},
+  {id:'tab04',code:'TAB-04',name:'Tablet 04',type:'tablet',status:'ok',operator:'Bianca Torres',obs:'Operacional.',lastCheck:'2026-09-01T01:25:00',active:true}
 ];
 let history=[
-  {id:'h1',kind:'checklist',equipmentId:'bat03',equipment:'BAT-03 · Bateria 03',status:'warn',operator:'Igor',obs:'Nível de água requer acompanhamento.',details:'Checklist salvo e estado atual atualizado.',createdAt:'2026-09-01T01:32:00'},
-  {id:'h2',kind:'checklist',equipmentId:'emp03',equipment:'EMP-03 · Empilhadeira 03',status:'crit',operator:'Igor',obs:'Revisar condição dos cabos antes da próxima operação.',details:'Checklist salvo e estado atual atualizado.',createdAt:'2026-09-01T00:55:00'},
-  {id:'h3',kind:'swap',equipmentId:'bat05',equipment:'BAT-05 → BAT-01',status:'ok',operator:'Igor',obs:'Troca realizada normalmente.',details:'Horímetros 2231 / 2240.',createdAt:'2026-08-31T23:18:00'},
-  {id:'h4',kind:'checklist',equipmentId:'tab03',equipment:'TAB-03 · Tablet 03',status:'warn',operator:'Lucas',obs:'Bateria descarregando mais rápido que o esperado.',details:'Checklist salvo e estado atual atualizado.',createdAt:'2026-09-01T00:48:00'}
+  {id:'h1',kind:'checklist',equipmentId:'bat03',equipment:'BAT-03 · Bateria 03',status:'warn',operator:'Rafael Moura',obs:'Nível de água requer acompanhamento.',details:'Checklist salvo e estado atual atualizado.',createdAt:'2026-09-01T01:32:00'},
+  {id:'h2',kind:'checklist',equipmentId:'emp03',equipment:'EMP-03 · Empilhadeira 03',status:'crit',operator:'Rafael Moura',obs:'Revisar condição dos cabos antes da próxima operação.',details:'Checklist salvo e estado atual atualizado.',createdAt:'2026-09-01T00:55:00'},
+  {id:'h3',kind:'swap',equipmentId:'bat05',equipment:'BAT-05 → BAT-01',status:'ok',operator:'Rafael Moura',obs:'Troca realizada normalmente.',details:'Horímetros 2231 / 2240.',createdAt:'2026-08-31T23:18:00'},
+  {id:'h4',kind:'checklist',equipmentId:'tab03',equipment:'TAB-03 · Tablet 03',status:'warn',operator:'Bianca Torres',obs:'Bateria descarregando mais rápido que o esperado.',details:'Checklist salvo e estado atual atualizado.',createdAt:'2026-09-01T00:48:00'}
 ];
 let issues=[
   {id:'i1',equipmentId:'bat03',code:'BAT-03',name:'Bateria 03',severity:'warn',status:'open',summary:'Nível de água requer acompanhamento.',resolution:''},
@@ -277,10 +277,11 @@ let issues=[
   {id:'i3',equipmentId:'emp03',code:'EMP-03',name:'Empilhadeira 03',severity:'crit',status:'in_progress',summary:'Revisar condição dos cabos antes da próxima operação.',resolution:'Avaliação iniciada.'}
 ];
 let audit=[
-  {at:'2026-09-01T02:02:00',user:'Lucas',event:'LOGIN_SUCCESS',origin:'ADM',detail:'Acesso administrativo de teste'},
-  {at:'2026-09-01T01:32:00',user:'Igor',event:'CHECKLIST_CREATED',origin:'Operação',detail:'BAT-03 • Atenção'},
-  {at:'2026-09-01T00:55:00',user:'Igor',event:'CHECKLIST_CREATED',origin:'Operação',detail:'EMP-03 • Crítico'}
+  {at:'2026-09-01T02:02:00',user:'Bianca Torres',event:'LOGIN_SUCCESS',origin:'ADM',detail:'Acesso administrativo de teste'},
+  {at:'2026-09-01T01:32:00',user:'Rafael Moura',event:'CHECKLIST_CREATED',origin:'Operação',detail:'BAT-03 • Atenção'},
+  {at:'2026-09-01T00:55:00',user:'Rafael Moura',event:'CHECKLIST_CREATED',origin:'Operação',detail:'EMP-03 • Crítico'}
 ];
+{const move=Date.now()-new Date('2026-09-01T02:05:00').getTime(),recent=v=>new Date(new Date(v).getTime()+move).toISOString();equipment.forEach(i=>i.lastCheck=recent(i.lastCheck));history.forEach(i=>i.createdAt=recent(i.createdAt));audit.forEach(i=>i.at=recent(i.at));}
 let currentUser=null,currentTab='bateria',currentAdminPage='overview',editingEquipmentId=null;
 
 function enterWithIdentity(identity){
@@ -302,7 +303,7 @@ function applyUser(){
   $('#sideRole').textContent=currentUser.role==='adm'?'Administrador / TI':'Operador';
   if(currentUser.role!=='adm') closeSidebar();
 }
-function logout(){currentUser=null;InfoTechAccessCode.clearSession();$('#appScreen').classList.add('hidden');$('#loginScreen').classList.remove('hidden');$('#accessCode').value='';closeSidebar();}
+function logout(){location.reload();}
 
 function openSidebar(){if(currentUser?.role!=='adm')return;$('#sidebar').classList.add('open');$('#backdrop').classList.add('show')}
 function closeSidebar(){$('#sidebar').classList.remove('open');$('#backdrop').classList.remove('show')}
@@ -413,7 +414,14 @@ $('#goOperationBtn').addEventListener('click',showOperation);$('#addEquipmentBtn
 $('#resolveAllDemo').addEventListener('click',()=>{issues.forEach(i=>{if(i.status!=='resolved'){i.status='resolved';i.resolution='Resolvida em lote na demonstração.'}});renderAdmin();toast('Pendências de teste resolvidas.')} );
 $('#downloadAudit').addEventListener('click',()=>toast('Visualização: exportação de auditoria depende do servidor.'));$('#newTemplateBtn').addEventListener('click',()=>toast('Nova versão de modelo simulada.'));$('#reportCsv').addEventListener('click',()=>toast('Visualização: CSV depende do servidor.'));$('#reportPdf').addEventListener('click',()=>window.print());$('#backupBtn').addEventListener('click',()=>toast('Backup de teste concluído (simulação).'));$('#healthBtn').addEventListener('click',()=>{$('#healthResult').textContent='Interface: OK • Dados locais: OK • Perfis: OK • Histórico: OK • Backend: não conectado (modo visualização)'});$('#saveUiSettings').addEventListener('click',()=>{const n=$('#gridSetting').value;document.documentElement.style.setProperty('--battery-cols',n);toast('Preferência visual salva somente nesta sessão de teste.')});
 
-$('#todayText').textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});$('#serverTime').textContent='servidor '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});refreshEquipmentSelect('bateria','bat01');calcKPIs();renderEquipment();renderHistory();renderAdmin();const restoredSession=InfoTechAccessCode.currentSession();if(restoredSession?.identity)enterWithIdentity(restoredSession.identity);
+$('#todayText').textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});$('#serverTime').textContent='servidor '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});refreshEquipmentSelect('bateria','bat01');calcKPIs();renderEquipment();renderHistory();renderAdmin();
+{
+  // Entra direto, sem código: dados inventados e só na memória da página.
+  const bar=document.createElement('div');bar.className='demo-bar';
+  bar.innerHTML='<span>Demonstração com dados inventados</span><nav><a href="empilhadores/">Ver os paletes</a><a class="demo-cta" target="_blank" rel="noopener noreferrer" href="https://wa.me/5515997696477?text=Ol%C3%A1%2C%20InfoTech%21%20Testei%20a%20demonstra%C3%A7%C3%A3o%20do%20Checklist%20e%20quero%20algo%20parecido.">Quero algo parecido</a></nav>';
+  document.body.prepend(bar);
+  enterWithIdentity({name:'Rafael Moura',matricula:'1001',role:'adm'});
+}
 })();
 </script>
 </body>
