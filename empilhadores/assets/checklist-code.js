@@ -4,7 +4,7 @@
   let remoteRecord=null;
 
   function roleForChecklist(role){return role==='ti'?'adm':'emp';}
-  function cloudEnabled(){return location.protocol!=='file:'&&!!globalThis.InfoTechSupabaseAccounts;}
+  function cloudEnabled(){return !EmpMode.local&&!!globalThis.InfoTechSupabaseAccounts;}
 
   function ensureUi(){
     if($('#checklistCodeButton')) return;
