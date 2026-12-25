@@ -979,13 +979,7 @@ font-size:19px;
 .user-card-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 .user-card-actions .btn{font-size:9px;padding:8px 10px}
 .user-card-actions button:disabled{opacity:.45;cursor:not-allowed}
-.selene-badge{margin-left:auto;max-width:360px;padding:7px 11px;border-radius:999px;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
-.selene-online{background:#dcfce7;color:#166534;border-color:#86efac}
-.selene-offline{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
-.selene-checking{background:#e0f2fe;color:#075985;border-color:#7dd3fc}
-.selene-off{background:#f3f4f6;color:#4b5563;border-color:#d1d5db}
 .pallet-card[data-external="true"]{outline:2px solid rgba(14,165,233,.25)}
-@media(max-width:700px){.selene-badge{max-width:175px;font-size:.68rem;padding:6px 8px}}
 .history-search{display:flex;align-items:center;gap:8px;min-width:min(430px,100%);padding:9px 12px;border:1px solid var(--line,#dbe4ee);border-radius:12px;background:#fff;color:#64748b}
 .history-search input{width:100%;border:0;outline:0;background:transparent;font:inherit;color:#0f172a}
 .floor-footer{align-items:flex-end;gap:8px;flex-wrap:wrap}
@@ -1229,7 +1223,7 @@ border-radius:13px;
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 
-/* Site Selene 2.0 — alertas e permissões finais */
+/* Sistema de Empilhadores 2.0 — alertas e permissões finais */
 .dialog-toast{
   display:none;
   position:relative;
@@ -1254,7 +1248,7 @@ border-radius:13px;
 .pallet-card.pic.hazard-blink::before{content:"!";background:#e01818}
 
 
-/* Site Selene 2.0 FINAL — EXP-PIC é prioridade visual imediata. */
+/* Sistema de Empilhadores 2.0 FINAL — EXP-PIC é prioridade visual imediata. */
 .pallet-card.pic{animation:hazardRedPeripheralPic .82s ease-in-out infinite!important;position:relative;isolation:isolate}
 .pallet-card.pic::before{
   content:"!";position:absolute;right:8px;top:8px;z-index:4;width:25px;height:25px;border-radius:50%;

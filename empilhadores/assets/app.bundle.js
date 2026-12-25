@@ -10,7 +10,7 @@ const AppState = (() => {
     encarregado:{label:'Encarregado', short:'ENC'},
     empilhador:{label:'Emp', short:'EMP'}
   });
-  const defaultUsers = [];
+  const defaultUsers = []; // contas ficam no servidor, nunca no código público
   async function sha256Hex(value){
     const bytes = new TextEncoder().encode(String(value || ''));
     if(!globalThis.crypto?.subtle) throw new Error('Seu navegador não oferece o recurso de segurança necessário. Use o Google Chrome atualizado.');
@@ -20,7 +20,7 @@ const AppState = (() => {
   function parseStored(keys){
     for(const key of keys){
       try{
-        const raw = localStorage.getItem(key);
+        const raw = EmpMode.storage.getItem(key);
         if(raw) return JSON.parse(raw);
       }catch(error){
         console.warn(`Não foi possível ler ${key}:`, error);
@@ -51,7 +51,7 @@ const AppState = (() => {
     document.dispatchEvent(new CustomEvent(name, {detail}));
   }
   function saveUsers(options={}){
-    try{ localStorage.setItem(USERS_KEY, JSON.stringify(users)); }catch{}
+    try{ EmpMode.storage.setItem(USERS_KEY, JSON.stringify(users)); }catch{}
     if(!options.silent){
       touch();
       dispatch('app:users-changed');
@@ -209,7 +209,7 @@ const AppState = (() => {
     const saved = parseStored([STORAGE_KEY, ...LEGACY_STATE_KEYS]);
     return normalizeData(saved);
   }
-  const hadStoredState = [STORAGE_KEY, ...LEGACY_STATE_KEYS].some(key=>{try{return Boolean(localStorage.getItem(key));}catch{return false;}});
+  const hadStoredState = [STORAGE_KEY, ...LEGACY_STATE_KEYS].some(key=>{try{return Boolean(EmpMode.storage.getItem(key));}catch{return false;}});
   let data = load();
   let currentUser = loadSession();
   let currentTablet = loadTabletSession();
@@ -219,7 +219,7 @@ const AppState = (() => {
   }
   function save(options={}){
     if(!options.preserveTimestamp) touch();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    EmpMode.storage.setItem(STORAGE_KEY, JSON.stringify(data));
     if(!options.silent){
       dispatch('app:data-changed', {source:options.source || 'local'});
       dispatch('app:state-saved', {source:options.source || 'local'});
@@ -231,7 +231,7 @@ const AppState = (() => {
   }
   function loadSession(){
     try{
-      const user = JSON.parse(sessionStorage.getItem(SESSION_KEY));
+      const user = JSON.parse(EmpMode.session.getItem(SESSION_KEY));
       return user && user.matricula ? user : null;
     }catch{
       return null;
@@ -239,11 +239,11 @@ const AppState = (() => {
   }
   function setUser(user){
     currentUser = user;
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    EmpMode.session.setItem(SESSION_KEY, JSON.stringify(user));
   }
   function loadTabletSession(){
     try{
-      const tablet = JSON.parse(sessionStorage.getItem(TABLET_SESSION_KEY));
+      const tablet = JSON.parse(EmpMode.session.getItem(TABLET_SESSION_KEY));
       return tablet && tablet.id ? tablet : null;
     }catch{
       return null;
@@ -251,16 +251,16 @@ const AppState = (() => {
   }
   function setTablet(tablet){
     currentTablet = tablet;
-    if(tablet) sessionStorage.setItem(TABLET_SESSION_KEY, JSON.stringify(tablet));
-    else sessionStorage.removeItem(TABLET_SESSION_KEY);
+    if(tablet) EmpMode.session.setItem(TABLET_SESSION_KEY, JSON.stringify(tablet));
+    else EmpMode.session.removeItem(TABLET_SESSION_KEY);
   }
   function clearTablet(){
     currentTablet = null;
-    sessionStorage.removeItem(TABLET_SESSION_KEY);
+    EmpMode.session.removeItem(TABLET_SESSION_KEY);
   }
   function clearUser(){
     currentUser = null;
-    sessionStorage.removeItem(SESSION_KEY);
+    EmpMode.session.removeItem(SESSION_KEY);
   }
   function addAudit(action, details='', options={}){
     const actor = options.actor || currentUser || {nome:'Sistema', matricula:'sistema', role:'sistema'};
@@ -341,7 +341,7 @@ const AppState = (() => {
       data.selectedCorridors=localSelectedCorridors.filter(item=>corridors.includes(item));
       if(!data.selectedCorridors.includes('RECEB')) data.selectedCorridors.push('RECEB');
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    EmpMode.storage.setItem(STORAGE_KEY, JSON.stringify(data));
     if(!options.silent){
       dispatch('app:data-changed', {source:options.source || 'import'});
       dispatch('app:users-changed');
@@ -387,11 +387,11 @@ const AppState = (() => {
   };
 })();;
 const SecurityApi=(()=>{
-  const BASE='/api/site-selene';
-  let available=false,csrf=sessionStorage.getItem('site_selene_csrf')||'',sessionUser=null;
+  const BASE='/api/empilhadores';
+  let available=false,csrf=EmpMode.session.getItem('empilhadores_csrf')||'',sessionUser=null;
 
   function accountCloud(){
-    return location.protocol!=='file:' && !available && !!globalThis.InfoTechSupabaseAccounts;
+    return !EmpMode.local && !available && !!globalThis.InfoTechSupabaseAccounts;
   }
 
   async function raw(path='',options={}){
@@ -401,7 +401,7 @@ const SecurityApi=(()=>{
     const r=await fetch(`${BASE}${path}`,{cache:'no-store',credentials:'same-origin',...options,headers});
     let p=null;try{p=await r.json();}catch{}
     if(r.status===401){
-      const had=!!sessionUser;sessionUser=null;csrf='';sessionStorage.removeItem('site_selene_csrf');
+      const had=!!sessionUser;sessionUser=null;csrf='';EmpMode.session.removeItem('empilhadores_csrf');
       if(had)document.dispatchEvent(new CustomEvent('security:expired'));
     }
     if(!r.ok){const e=new Error(p?.message||`HTTP ${r.status}`);e.status=r.status;e.payload=p;throw e;}
@@ -409,13 +409,13 @@ const SecurityApi=(()=>{
   }
 
   async function init(){
-    if(location.protocol==='file:'){available=false;return;}
+    if(EmpMode.local){available=false;return;}
     try{available=!!(await raw('/status'))?.ok;}catch{available=false;}
     if(available){
       try{
         const me=await raw('/auth/me');
         sessionUser=me.user;csrf=me.csrfToken||'';
-        if(csrf)sessionStorage.setItem('site_selene_csrf',csrf);
+        if(csrf)EmpMode.session.setItem('empilhadores_csrf',csrf);
       }catch(e){if(e.status!==401)console.warn(e);}
       return;
     }
@@ -435,7 +435,7 @@ const SecurityApi=(()=>{
       return r;
     }
     const r=await raw('/auth/login',{method:'POST',body:JSON.stringify({matricula,senha})});
-    sessionUser=r.user;csrf=r.csrfToken||'';sessionStorage.setItem('site_selene_csrf',csrf);
+    sessionUser=r.user;csrf=r.csrfToken||'';EmpMode.session.setItem('empilhadores_csrf',csrf);
     document.dispatchEvent(new CustomEvent('security:login',{detail:{user:sessionUser}}));
     return r;
   }
@@ -446,10 +446,10 @@ const SecurityApi=(()=>{
     }else if(available){
       try{await raw('/auth/logout',{method:'POST',body:'{}'});}catch{}
     }
-    sessionUser=null;csrf='';sessionStorage.removeItem('site_selene_csrf');
+    sessionUser=null;csrf='';EmpMode.session.removeItem('empilhadores_csrf');
   }
 
-  function server(){return location.protocol!=='file:'&&available;}
+  function server(){return !EmpMode.local&&available;}
 
   async function loadUsers(){
     if(accountCloud()){
@@ -553,6 +553,27 @@ const TabletManager = (() => {
   const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
   let heartbeatTimer = null;
   let forceSelection = false;
+  let selecting = false;
+  let renewing = false;
+  function cloudDeviceLease(){
+    return SecurityApi.isAccountCloud();
+  }
+  // O resultado remoto é autoritativo somente se trouxer uma concessão
+  // verificada pelo servidor. Um snapshot local nunca concede exclusividade.
+  function validLease(result,device,user,leaseId=''){
+    return Boolean(result?.ok===true &&
+      String(result.deviceId||'')===String(device.id) &&
+      String(result.matricula||'')===String(user.matricula) &&
+      typeof result.leaseId==='string' && result.leaseId.length>=16 &&
+      (!leaseId || result.leaseId===leaseId) &&
+      Number.isFinite(Number(result.expiresAt)) && Number(result.expiresAt)>Date.now());
+  }
+  function revokeSelection(message){
+    AppState.clearTablet();
+    updateBadge();
+    if(message) UI.toast(message);
+    openSelector({force:true});
+  }
   function normalizeName(value){
     return String(value || '').trim().replace(/\s+/g,' ');
   }
@@ -637,7 +658,10 @@ const TabletManager = (() => {
     UI.toast(`${device.name} removido.`);
     return true;
   }
-  function select(name, options={}){
+  async function select(name, options={}){
+    if(selecting) return false;
+    selecting=true;
+    try{
     const user=AppState.getUser();
     if(!user) return false;
     if(typeof Operation!=='undefined' && Operation.hasActiveMovement?.(user)){
@@ -658,8 +682,38 @@ const TabletManager = (() => {
     const data=AppState.getData();
     const previous=AppState.getTablet();
     const existing=assignmentFor(device.name);
-    if(existing && isActive(existing) && existing.userMatricula!==user.matricula){
+    if(!cloudDeviceLease() && existing && isActive(existing) && existing.userMatricula!==user.matricula){
       UI.toast(`${device.name} está em uso por ${existing.userName||existing.userMatricula}. Escolha outro equipamento.`);
+      return false;
+    }
+    let lease=null;
+    if(cloudDeviceLease()){
+      // A exclusividade não pode ser decidida pelo navegador: a Edge Function
+      // deve reservar o equipamento atomicamente e rejeitar disputa (HTTP 409).
+      try{
+        const claim=await globalThis.InfoTechSupabaseAccounts.claimDevice({
+          deviceId:device.id,
+          previousDeviceId:previous?.id||'',
+          previousLeaseId:previous?.leaseId||''
+        });
+        if(!validLease(claim,device,user)){
+          UI.toast('Reserva do equipamento não confirmada pelo servidor. Tente novamente.');
+          return false;
+        }
+        lease=claim;
+      }catch(error){
+        UI.toast(error?.status===409
+          ? 'Equipamento em uso por outro funcionário. Selecione outro.'
+          : 'Não foi possível verificar a ocupação no servidor. Nenhum equipamento foi reservado.');
+        return false;
+      }
+    }
+    // Revalidar sessão após a chamada remota; logout no meio da consulta
+    // não pode transformar uma resposta tardia em seleção ativa.
+    if(AppState.getUser()?.matricula!==user.matricula){
+      if(lease) try{
+        await globalThis.InfoTechSupabaseAccounts.releaseDevice({deviceId:device.id,leaseId:lease.leaseId});
+      }catch{}
       return false;
     }
     const now=Date.now();
@@ -683,28 +737,65 @@ const TabletManager = (() => {
     entry.active=true;
     entry.endedAt=null;
     data.productionRequests.filter(item=>item.userMatricula===user.matricula && item.status==='open').forEach(item=>{ item.tabletName=device.name; });
-    AppState.setTablet({id:device.id,name:device.name,selectedAt:now});
+    AppState.setTablet({id:device.id,name:device.name,selectedAt:now,
+      ...(lease?{leaseId:lease.leaseId,expiresAt:Number(lease.expiresAt),leaseOwner:user.matricula}:{})});
     AppState.addAudit(previous?.name && previous.name!==device.name ? 'Tablet alterado' : 'Tablet selecionado', `${user.nome} → ${device.name}${replaced ? ` (substituiu ${replaced})` : ''}.`,{category:'acesso',save:false});
     AppState.save({source:'tablet'});
     updateBadge();
     renderAdminPanel();
     if(!options.silent) UI.toast(`${device.name} vinculado a ${user.nome}.`);
     return true;
+    }finally{selecting=false;}
   }
-  function releaseCurrent(reason='troca'){
+  async function releaseCurrent(reason='troca'){
     const user=AppState.getUser();
     const tablet=AppState.getTablet();
     if(!user || !tablet?.name) return;
+    if(cloudDeviceLease() && tablet.leaseId){
+      // Logout/troca apenas libera a concessão da sessão atual.
+      // O servidor deve validar dono e leaseId antes de liberar.
+      try{
+        await globalThis.InfoTechSupabaseAccounts.releaseDevice({deviceId:tablet.id,leaseId:tablet.leaseId});
+      }catch(error){
+        console.warn('Liberação remota indisponível; a concessão deve expirar no servidor.',error);
+      }
+    }
     const entry=assignmentFor(tablet.name);
     if(entry && entry.userMatricula===user.matricula){
       entry.active=false; entry.lastSeen=Date.now(); entry.endedAt=Date.now();
       AppState.save({source:'tablet'});
     }
   }
-  function heartbeat(){
+  async function heartbeat(){
     const user=AppState.getUser();
     const tablet=AppState.getTablet();
-    if(!user || !tablet?.name) return;
+    if(!user || !tablet?.name || renewing) return;
+    if(cloudDeviceLease()){
+      if(!tablet.leaseId || tablet.leaseOwner!==user.matricula){
+        revokeSelection('Equipamento sem reserva válida. Selecione novamente.');
+        return;
+      }
+      renewing=true;
+      try{
+        const device=deviceFor(tablet.name);
+        if(!device || !canUseDevice(user,device)){
+          revokeSelection('Equipamento indisponível. Selecione outro.');
+          return;
+        }
+        const result=await globalThis.InfoTechSupabaseAccounts.renewDevice({deviceId:tablet.id,leaseId:tablet.leaseId});
+        if(!validLease(result,device,user,tablet.leaseId)){
+          revokeSelection('Sua reserva expirou ou foi encerrada. Selecione novamente.');
+          return;
+        }
+        if(AppState.getTablet()?.leaseId!==tablet.leaseId || AppState.getUser()?.matricula!==user.matricula) return;
+        AppState.setTablet({...tablet,expiresAt:Number(result.expiresAt)});
+      }catch(error){
+        // Queda rápida de internet não tira o equipamento de quem ainda está dentro do prazo.
+        if(![401,403,409].includes(error?.status) && Number(tablet.expiresAt)>Date.now()) return;
+        revokeSelection('Não foi possível confirmar sua reserva no servidor. Selecione novamente quando a conexão voltar.');
+        return;
+      }finally{renewing=false;}
+    }
     const currentDevice=deviceFor(tablet.name);
     if(!currentDevice || !canUseDevice(user,currentDevice)){
       AppState.clearTablet();
@@ -753,7 +844,7 @@ const TabletManager = (() => {
     if(!dialog.open) dialog.showModal();
     setTimeout(()=>input.focus(),50);
   }
-  function ensureSelected(options={}){
+  async function ensureSelected(options={}){
     const user=AppState.getUser();
     if(!user) return;
     const current=AppState.getTablet();
@@ -762,7 +853,29 @@ const TabletManager = (() => {
     if(options.force || !current?.name || !currentDevice || !canUseDevice(user,currentDevice)){
       if(current?.name && (!currentDevice || !canUseDevice(user,currentDevice))) AppState.clearTablet();
       openSelector({force:true});
-    }else heartbeat();
+      return;
+    }
+    if(cloudDeviceLease()){
+      // Após recarregar a página, nunca tratar sessionStorage como prova.
+      // Limpar a seleção enquanto a concessão é revalidada no servidor.
+      AppState.clearTablet();
+      updateBadge();
+      if(!current.leaseId || current.leaseOwner!==user.matricula){
+        openSelector({force:true});
+        return;
+      }
+      try{
+        const renewed=await globalThis.InfoTechSupabaseAccounts.renewDevice({deviceId:current.id,leaseId:current.leaseId});
+        if(!validLease(renewed,currentDevice,user,current.leaseId) || AppState.getUser()?.matricula!==user.matricula)
+          throw new Error('Concessão de equipamento inválida.');
+        AppState.setTablet({...current,expiresAt:Number(renewed.expiresAt)});
+        updateBadge();
+      }catch{
+        openSelector({force:true});
+      }
+      return;
+    }
+    heartbeat();
   }
   function formatAgo(time){
     const diff=Math.max(0,Date.now()-Number(time||Date.now()));
@@ -823,12 +936,17 @@ const TabletManager = (() => {
     renderDeviceOptions();
     UI.$('currentTabletBadge')?.addEventListener('click',()=>openSelector({force:false}));
     UI.$('tabletCancelButton')?.addEventListener('click',()=>UI.$('tabletDialog')?.close());
-    UI.$('tabletForm')?.addEventListener('submit',event=>{
+    UI.$('tabletForm')?.addEventListener('submit',async event=>{
       event.preventDefault();
-      if(select(UI.$('tabletNameInput').value)){
-        forceSelection=false;
-        UI.$('tabletDialog').close();
-      }
+      const form=UI.$('tabletForm');
+      const submit=form?.querySelector('button[type="submit"]');
+      if(submit) submit.disabled=true;
+      try{
+        if(await select(UI.$('tabletNameInput').value)){
+          forceSelection=false;
+          UI.$('tabletDialog').close();
+        }
+      }finally{if(submit)submit.disabled=false;}
     });
     UI.$('tabletDialog')?.addEventListener('cancel',event=>{
       if(forceSelection || !AppState.getTablet()?.name) event.preventDefault();
@@ -850,7 +968,7 @@ const TabletManager = (() => {
       if(event.detail.name==='painel') renderAdminPanel();
       if(event.detail.name==='configuracoes') renderDeviceAdmin();
     });
-    heartbeatTimer=setInterval(heartbeat,60000);
+    heartbeatTimer=setInterval(()=>heartbeat().catch(error=>console.warn('Falha no heartbeat do equipamento:',error)),60000);
     updateBadge();
     renderDeviceAdmin();
   }
@@ -1108,15 +1226,17 @@ const Auth=(()=>{
         UI.toast('Aguarde ou cancele a movimentação de 10 segundos antes de sair.');
         return;
       }
-      TabletManager.releaseCurrent('logout');
+      await TabletManager.releaseCurrent('logout');
       if(!SecurityApi.isServerMode()&&!SecurityApi.isAccountCloud())AppState.addAudit('Logout realizado','Sessão encerrada.',{category:'acesso'});
-      await SecurityApi.logout();AppState.clearUser();AppState.clearTablet();location.reload();
+      await SecurityApi.logout();AppState.clearUser();AppState.clearTablet();EmpMode.exit();
     });
   }
   return{init,finishLogin:finish};
 })();;
 const Operation = (() => {
   const timers = new Map();
+  const pendingMovements = new Map(); // Somente visual até confirmar o lock.
+  let movementTicker = null;
   let elapsedRefreshTimer = null;
   const FLOOR_UNLOCK_MS = 90 * 60 * 1000;
   const WAIT_ALERT_MS = 10 * 60 * 1000;
@@ -1259,13 +1379,13 @@ const Operation = (() => {
     return changed;
   }
   function visibleRequests(){
-    const data = AppState.getData();
-    const query = UI.$('searchInput').value.toLowerCase().trim();
-    const status = UI.$('statusFilter').value;
-    return data.requests.filter(request =>
+    const data=AppState.getData();
+    const query=UI.$('searchInput').value.toLowerCase().trim();
+    const status=UI.$('statusFilter').value;
+    return PalletSource.currentRequests().filter(request =>
       data.selectedCorridors.includes(request.corridor) &&
-      (!query || `${request.address} ${request.operator}`.toLowerCase().includes(query)) &&
-      (status === 'all' || request.status === status)
+      (!query || (String(request.address)+' '+String(request.operator)).toLowerCase().includes(query)) &&
+      (status === 'all' || request.status === status || pendingMovements.has(request.id) || ['lowering','returning'].includes(request.status))
     ).sort(compareAddresses);
   }
   function picMarkup(request){
@@ -1281,7 +1401,7 @@ const Operation = (() => {
     const hazardActive = alertDue;
     const statusLabel = request.isPic ? 'EXP-PIC' : (alertDue ? '⚠ ALERTA · +10 min' : 'Aguardando');
     return `
-      <button class="pallet-card waiting wait-normal ${request.isPic ? 'pic' : ''} ${hazardActive ? 'hazard-blink' : ''}" data-id="${request.id}" data-external="${request.external ? 'true' : 'false'}">
+      <button class="pallet-card waiting wait-normal ${request.isPic ? 'pic' : ''} ${hazardActive ? 'hazard-blink' : ''}" data-id="${request.id}">
         <div>
           <div class="pallet-title-line"><b>${request.address}</b>${request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : ''}</div>
           <small>${request.operator}${request.originRequestNumber ? ` · ${request.originRequestNumber}` : ''}</small>
@@ -1292,7 +1412,7 @@ const Operation = (() => {
           <span class="wait-status">${statusLabel}</span>
           <time data-elapsed-id="${request.id}">${elapsedClock(request)}</time>
         </div>
-        <div class="card-action">Toque para baixar ↓</div>
+        <div class="card-action">Detalhes · arraste ↓</div>
       </button>
     `;
   }
@@ -1310,8 +1430,8 @@ const Operation = (() => {
     if(request.status === 'floor'){
       const privileged = ['encarregado','ti'].includes(AppState.getUser()?.role);
       hint = privileged
-        ? `Clique para liberar · automático em ${floorUnlockClock(request)}`
-        : `Liberação automática em ${floorUnlockClock(request)}`;
+          ? `Clique para liberar · automático em ${floorUnlockClock(request)}`
+          : `Liberação automática em ${floorUnlockClock(request)}`;
       timing = `<time class="floor-time" data-floor-time-id="${request.id}">Baixado há ${floorElapsedClock(request)}</time>`;
     }
     if(request.status === 'ready'){
@@ -1319,13 +1439,13 @@ const Operation = (() => {
         hint = picOverdue ? '⚠ ALERTA VERMELHO · EXP-PIC +10 min no chão' : 'EXP-PIC liberado · subir em até 10 min ↑';
         timing = `<time class="floor-time pic-return-time ${picOverdue ? 'overdue' : ''}" data-pic-return-id="${request.id}">${picOverdue ? `Atrasado · ${floorElapsedClock(request)}` : `Tempo restante ${picReturnClock(request)}`}</time>`;
       }else{
-        hint = 'Toque para subir ↑';
+        hint = 'Detalhes · arraste ↑';
         const manualLabel=manualUnlockLabel(request);
         timing = `<time class="floor-time ready-time ${manualLabel ? 'manual-release' : ''}">${manualLabel || 'Liberado automaticamente · 1h30 concluída'}</time>`;
       }
     }
     return `
-      <button class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''} ${picOverdue ? 'pic-overdue hazard-blink' : ''}" data-id="${request.id}" data-external="${request.external ? 'true' : 'false'}">
+      <button class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''} ${picOverdue ? 'pic-overdue hazard-blink' : ''}" data-id="${request.id}">
         <div>
           <div class="pallet-title-line"><b>${request.address}</b>${request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : ''}</div>
           <small>${request.operator}${request.originRequestNumber ? ` · ${request.originRequestNumber}` : ''}</small>
@@ -1339,7 +1459,7 @@ const Operation = (() => {
   function movingCard(request){
     const lowering = request.status === 'lowering';
     return `
-      <article class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''}" data-id="${request.id}" data-external="${request.external ? 'true' : 'false'}">
+      <article class="pallet-card ${request.status} ${request.isPic ? 'pic' : ''}" data-id="${request.id}">
         <div>
           <div class="pallet-title-line"><b>${request.address}</b>${request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : ''}</div>
           <small>${request.operator}${request.originRequestNumber ? ` · ${request.originRequestNumber}` : ''}</small>
@@ -1362,23 +1482,65 @@ const Operation = (() => {
     if(['lowering','returning'].includes(request.status)) return movingCard(request);
     return stableCard(request);
   }
+
+  function pendingMovementCard(request,direction){
+    const down = direction === 'down';
+    return '<article class="pallet-card ' + (down ? 'lowering' : 'returning') +
+      ' pallet-pending-validation" data-id="' + request.id + '" aria-live="polite">' +
+      '<div><div class="pallet-title-line"><b>' + request.address + '</b>' +
+      (request.isPic ? '<span class="pic-badge">EXP-PIC</span>' : '') +
+      '</div><small>' + (request.operator || '') + '</small>' + handlerMarkup(request) +
+      '</div><div class="card-footer"><span>' +
+      (down ? '↓ Validando descida...' : '↑ Validando subida...') +
+      '</span><b>…</b></div></article>';
+  }
+  function focusPendingMovement(id,direction){
+    const viewport = UI.$('palletUnifiedScroll');
+    const grid = UI.$(direction === 'down' ? 'bottomGrid' : 'topGrid');
+    const card = [...(grid?.querySelectorAll('.pallet-card') || [])]
+      .find(element => Number(element.dataset.id) === id);
+    if(!viewport || !card) return;
+    const frame = viewport.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    let delta = 0;
+    if(rect.top < frame.top + 8) delta = rect.top - frame.top - 10;
+    else if(rect.bottom > frame.bottom - 8) delta = rect.bottom - frame.bottom + 10;
+    if(!delta) return;
+    const previous = viewport.style.scrollBehavior;
+    viewport.style.scrollBehavior = 'auto';
+    viewport.scrollTop += delta;
+    viewport.style.scrollBehavior = previous;
+  }
+
   function renderRequests(){
-    unlockDueFloorRequests();
-    const data = AppState.getData();
     const list = visibleRequests();
-    const top = list.filter(r => ['waiting','returning'].includes(r.status));
-    let bottom = list.filter(r => ['lowering','floor','ready'].includes(r.status));
+    const boardFor = request => {
+      const pending = pendingMovements.get(request.id);
+      return pending || (['waiting','returning'].includes(request.status) ? 'up' : 'down');
+    };
+    const top = list.filter(request => boardFor(request) === 'up');
+    let bottom = list.filter(request => boardFor(request) === 'down');
     if(UI.$('availableOnly').checked){
-      bottom = bottom.filter(r => r.status === 'ready');
+      bottom = bottom.filter(request =>
+        request.status === 'ready' || request.status === 'lowering' ||
+        pendingMovements.get(request.id) === 'down');
     }
+    const display = request => {
+      const pending = pendingMovements.get(request.id);
+      return pending ? pendingMovementCard(request,pending) : cardTemplate(request);
+    };
+    const total=PalletSource.currentRequests().length;
+    const empty = total>0 && list.length===0
+      ? 'Há '+total+' palete(s) na operação, mas os filtros ou corredores selecionados estão ocultando todos.'
+      : 'Nenhum palete nesta seleção.';
     UI.$('topGrid').innerHTML = top.length
-      ? top.map(cardTemplate).join('')
-      : '<div class="empty">Nenhum palet nesta seleção.</div>';
+      ? top.map(display).join('')
+      : '<div class="empty">'+empty+'</div>';
     UI.$('bottomGrid').innerHTML = bottom.length
-      ? bottom.map(cardTemplate).join('')
+      ? bottom.map(display).join('')
       : (UI.$('availableOnly').checked
-          ? '<div class="empty">Nenhum palet disponível para subir.</div>'
-          : '<div class="empty">Nenhum palet baixado.</div>');
+          ? '<div class="empty">'+empty+'</div>'
+          : '<div class="empty">'+empty+'</div>');
   }
   function updateElapsedClocks(){
     const unlocked = unlockDueFloorRequests();
@@ -1386,7 +1548,7 @@ const Operation = (() => {
       renderAll();
       return;
     }
-    const data = AppState.getData();
+    const data = {requests:PalletSource.currentRequests()};
     document.querySelectorAll('[data-elapsed-id]').forEach(element => {
       const request = data.requests.find(r => r.id === Number(element.dataset.elapsedId));
       if(!request) return;
@@ -1424,16 +1586,11 @@ const Operation = (() => {
   function moveRequest(id){
     const data=AppState.getData();
     const user=AppState.getUser();
-    const request=data.requests.find(r=>r.id===id);
+    const request=data.requests.find(r=>r.id===id) || PalletSource.currentRequests().find(r=>r.id===id);
     if(!request || !user)return;
 
     if(!Permissions.can('operate',user)){
       UI.toast('Seu perfil não possui permissão para movimentar paletes.');
-      return;
-    }
-
-    if(request.external){
-      UI.toast('Palet recebido da Selene em modo de leitura. A baixa real ainda não está ativada.');
       return;
     }
 
@@ -1488,109 +1645,139 @@ const Operation = (() => {
     }
   }
 
-  async function startMovement(request,direction){
-    if(timers.has(request.id)||request.__locking)return;
 
-    request.__locking=true;
+  async function startMovement(request,direction){
+    if(timers.has(request.id) || request.__locking || pendingMovements.has(request.id)) return;
+    const id = request.id;
+    const requiredStatus = direction === 'down' ? 'waiting' : 'ready';
+    if(request.status !== requiredStatus) return;
+
+    // Estado temporário SOMENTE na tela. Nenhuma movimentação é registrada até obter o lock.
+    request.__locking = true;
+    pendingMovements.set(id,direction);
+    renderRequests();
+    focusPendingMovement(id,direction);
+
     try{
       await SecurityApi.acquirePalletLock(request,direction);
     }catch(error){
-      request.__locking=false;
-      UI.toast(
-        error?.payload?.lockedBy
-          ? `Palet já está sendo movimentado por ${error.payload.lockedBy}.`
-          : (error?.message||'Este palet já está sendo movimentado.')
-      );
-      AppState.addAudit(
-        'Movimentação concorrente bloqueada',
-        `Tentativa bloqueada no palet ${request.address}.`,
-        {category:'seguranca',severity:'warning'}
-      );
+      request.__locking = false;
+      pendingMovements.delete(id);
+      renderRequests();
+      UI.toast(error?.payload?.lockedBy
+        ? 'Palet já está sendo movimentado por ' + error.payload.lockedBy + '.'
+        : (error?.message||'Este palet já está sendo movimentado.'));
+      AppState.addAudit('Movimentação concorrente bloqueada',
+        'Tentativa bloqueada no palet ' + request.address + '.',
+        {category:'seguranca',severity:'warning'});
       return;
     }
-    request.__locking=false;
 
-    const user=AppState.getUser();
-    const tablet=AppState.getTablet();
-    const production=getOpenProductionRequest(user);
-    if(!production){
+    request.__locking = false;
+    const current = AppState.getData().requests.find(item => item.id === id);
+    const user = AppState.getUser();
+    const tablet = AppState.getTablet();
+    const production = getOpenProductionRequest(user);
+    if(!current || current.status !== requiredStatus || !user ||
+       !Permissions.can('operate',user) || !tablet?.name || !production){
+      pendingMovements.delete(id);
+      renderRequests();
       await SecurityApi.releasePalletLock(request);
-      UI.toast('A requisição foi encerrada. Inicie outra antes de movimentar.');
+      UI.toast('O estado da requisição mudou ou o acesso expirou. Confira e tente novamente.');
       return;
     }
 
-    request.lastHandledByMatricula=user?.matricula||'';
-    request.lastHandledByName=user?.nome||'';
-    request.lastHandledTablet=tablet?.name||tablet?.id||'';
-    request.lastHandledAt=Date.now();
-    request.movementActorName=user?.nome||'Sistema';
-    request.movementActorMatricula=user?.matricula||'sistema';
-    request.movementActorRole=user?.role||'sistema';
-    request.previousStatus=request.status;
-    request.status=direction==='down'?'lowering':'returning';
-    request.movementRequestId=production.id;
-    request.movementRequestNumber=production.number;
-    request.movementStartedAt=Date.now();
-    request.movementDeadlineAt=request.movementStartedAt+10_000;
-    request.remaining=10;
+    current.lastHandledByMatricula=user.matricula||'';
+    current.lastHandledByName=user.nome||'';
+    current.lastHandledTablet=tablet.name||tablet.id||'';
+    current.lastHandledAt=Date.now();
+    current.movementActorName=user.nome||'Sistema';
+    current.movementActorMatricula=user.matricula||'sistema';
+    current.movementActorRole=user.role||'sistema';
+    current.previousStatus=current.status;
+    current.status=direction==='down'?'lowering':'returning';
+    current.movementRequestId=production.id;
+    current.movementRequestNumber=production.number;
+    current.movementStartedAt=Date.now();
+    current.movementDeadlineAt=current.movementStartedAt+10_000;
+    current.remaining=10;
+    pendingMovements.delete(id);
 
-    addHistory(
-      request.address,
-      direction==='down'
-        ? 'Descida iniciada — 10s para cancelar'
-        : 'Subida iniciada — 10s para voltar',
-      null,
-      {requestNumber:production.number,tabletName:tablet?.name||''}
-    );
-
+    // Substitui o cartão de validação por "Descendo" ou "Subindo", no mesmo destino.
+    renderRequests();
+    addHistory(current.address,
+      direction==='down' ? 'Descida iniciada — 10s para cancelar'
+                         : 'Subida iniciada — 10s para voltar',
+      null,{requestNumber:production.number,tabletName:tablet.name||''});
     AppState.save({source:'operation'});
     renderAll();
-    UI.toast(
-      direction==='down'
-        ? 'O palet já foi para baixo. Você tem 10 segundos para cancelar.'
-        : 'O palet já foi para cima. Você tem 10 segundos para voltar.'
-    );
-    startTimer(request.id);
+    startTimer(current.id);
+    UI.toast(direction==='down'
+      ? 'Palet na área de baixo. Você tem 10 segundos para cancelar.'
+      : 'Palet na área de cima. Você tem 10 segundos para voltar.');
   }
 
+  // Um relógio compartilhado atualiza somente os contadores visíveis.
+  // Não serializa o estado inteiro a cada 250ms para cada palete.
+  function stopMovementTickerWhenIdle(){
+    if(timers.size === 0 && movementTicker !== null){
+      clearInterval(movementTicker);
+      movementTicker = null;
+    }
+  }
+  function stopTimer(id){
+    const entry = timers.get(id);
+    if(entry) clearTimeout(entry.timeout);
+    timers.delete(id);
+    stopMovementTickerWhenIdle();
+  }
+  function updateMovementCountdowns(){
+    const requests = new Map(AppState.getData().requests.map(request => [request.id, request]));
+    const now = Date.now();
+    for(const [id, entry] of [...timers]){
+      const request = requests.get(id);
+      if(!request || !['lowering','returning'].includes(request.status)){
+        stopTimer(id);
+        continue;
+      }
+      const deadline = Number(request.movementDeadlineAt || entry.deadline);
+      if(deadline !== entry.deadline){
+        stopTimer(id);
+        startTimer(id);
+        continue;
+      }
+      const remaining = Math.max(0, Math.ceil((deadline - now) / 1000));
+      request.remaining = remaining;
+      const counter = UI.$('countdown-' + id);
+      if(counter && counter.textContent !== remaining + 's') counter.textContent = remaining + 's';
+    }
+    stopMovementTickerWhenIdle();
+  }
   function startTimer(id){
-    if(timers.has(id))return;
-
-    const tick=()=>{
-      const current=AppState.getData().requests.find(r=>r.id===id);
-      if(!current || !['lowering','returning'].includes(current.status)){
-        const active=timers.get(id);
-        if(active)clearInterval(active);
-        timers.delete(id);
+    const request = AppState.getData().requests.find(item => item.id === id);
+    if(!request || !['lowering','returning'].includes(request.status)) return;
+    const deadline = Number(request.movementDeadlineAt ||
+      (Number(request.movementStartedAt || Date.now()) + 10_000));
+    request.movementDeadlineAt = deadline;
+    const existing = timers.get(id);
+    if(existing?.deadline === deadline) return;
+    if(existing) stopTimer(id);
+    const timeout = setTimeout(() => {
+      // Conferir o estado atual: outros tablets podem ter atualizado o palete.
+      timers.delete(id);
+      stopMovementTickerWhenIdle();
+      const current = AppState.getData().requests.find(item => item.id === id);
+      if(!current || !['lowering','returning'].includes(current.status)) return;
+      if(Number(current.movementDeadlineAt) !== deadline){
+        startTimer(id);
         return;
       }
-
-      const deadline=Number(
-        current.movementDeadlineAt ||
-        (Number(current.movementStartedAt||Date.now())+10_000)
-      );
-      current.movementDeadlineAt=deadline;
-      current.remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
-
-      const counter=UI.$(`countdown-${id}`);
-      if(counter)counter.textContent=`${current.remaining}s`;
-
-      AppState.save({silent:true,preserveTimestamp:true});
-
-      if(Date.now()>=deadline){
-        const active=timers.get(id);
-        if(active)clearInterval(active);
-        timers.delete(id);
-        finalizeMovement(id);
-      }
-    };
-
-    tick();
-    const current=AppState.getData().requests.find(r=>r.id===id);
-    if(current && ['lowering','returning'].includes(current.status)){
-      const timer=setInterval(tick,250);
-      timers.set(id,timer);
-    }
+      if(Date.now() >= deadline) finalizeMovement(id);
+      else startTimer(id);
+    }, Math.max(0, deadline - Date.now()));
+    timers.set(id, {timeout, deadline});
+    if(movementTicker === null) movementTicker = setInterval(updateMovementCountdowns, 250);
+    updateMovementCountdowns();
   }
 
   function resumeMovementTimers(){
@@ -1613,9 +1800,7 @@ const Operation = (() => {
   }
 
   function undoMovement(id){
-    const timer=timers.get(id);
-    if(timer)clearInterval(timer);
-    timers.delete(id);
+    stopTimer(id);
 
     const request=AppState.getData().requests.find(r=>r.id===id);
     if(!request)return;
@@ -1694,7 +1879,7 @@ const Operation = (() => {
         request.address,
         request.isPic
           ? 'EXP-PIC desceu e foi liberado imediatamente para subir'
-          : 'Palet desceu e foi confirmado pelo Site Selene',
+          : 'Palet desceu e foi confirmado pelo sistema',
         'down',
         {
           requestNumber:movementRequestNumber,
@@ -1743,7 +1928,7 @@ const Operation = (() => {
 
       addHistory(
         request.address,
-        'Palet subiu e movimentação foi concluída pelo Site Selene',
+        'Palet subiu e movimentação foi concluída pelo sistema',
         'up',
         {
           requestNumber:movementRequestNumber,
@@ -1994,6 +2179,7 @@ const Operation = (() => {
   }
   function renderAll(){
     renderRequests();
+    document.dispatchEvent(new CustomEvent('empilhadores:pallet-state-updated'));
     History.render();
     Indicators.render();
     renderSelectedCorridors();
@@ -2005,24 +2191,38 @@ const Operation = (() => {
   }
   function init(){
     // A interação por arraste reutiliza o fluxo de operação, sem alterar as regras existentes.
-    document.addEventListener('selene:pallet-dropped-down', event => {
+    const receivePalletDrop = (event, requiredStatus) => {
       const id = Number(event.detail?.id);
       if (!Number.isSafeInteger(id)) return;
-      const request = AppState.getData().requests.find(item => item.id === id);
-      if (!request || request.status !== 'waiting' || request.external) return;
+      const request = PalletSource.currentRequests().find(item => item.id === id) ||
+        AppState.getData().requests.find(item => item.id === id);
+      if (!request || request.status !== requiredStatus) return;
+      // Reutiliza as validações e o temporizador de movimentação já existentes.
       moveRequest(id);
-    });
+    };
+    document.addEventListener('empilhadores:pallet-dropped-down', event => receivePalletDrop(event, 'waiting'));
+    document.addEventListener('empilhadores:pallet-dropped-up', event => receivePalletDrop(event, 'ready'));
     document.addEventListener('click', event => {
       const undo = event.target.closest('[data-undo]');
       if(undo){
         event.stopPropagation();
-        undoMovement(Number(undo.dataset.undo));
+        const id=Number(undo.dataset.undo);
+        undoMovement(id);
         return;
       }
       const card = event.target.closest('.pallet-card');
-      if(card && !card.classList.contains('lowering') && !card.classList.contains('returning')){
-        moveRequest(Number(card.dataset.id));
+      if(card && UI.$('view-operacao').contains(card)){
+        document.dispatchEvent(new CustomEvent('empilhadores:pallet-details', {detail:{id:Number(card.dataset.id)}}));
       }
+    });
+    document.addEventListener('empilhadores:pallet-action', event => {
+      const id = Number(event.detail?.id);
+      if(!Number.isSafeInteger(id)) return;
+      const request = PalletSource.currentRequests().find(item => item.id === id) ||
+        AppState.getData().requests.find(item => item.id === id);
+      if(!request || !Permissions.can('operate',AppState.getUser())) return;
+      if(['lowering','returning'].includes(request.status)) undoMovement(id);
+      else moveRequest(id);
     });
     UI.$('searchInput').addEventListener('input', renderRequests);
     UI.$('statusFilter').addEventListener('change', renderRequests);
@@ -2203,7 +2403,7 @@ const MyPallets=(()=>{
   function rows(){
     const user=AppState.getUser();
     if(!user) return [];
-    return (AppState.getData().requests||[]).filter(item=>
+    return PalletSource.currentRequests().filter(item=>
       item.requestedByMatricula===user.matricula ||
       item.lastHandledByMatricula===user.matricula ||
       (!item.requestedByMatricula && String(item.operator||'')===String(user.nome||''))
@@ -2215,7 +2415,7 @@ const MyPallets=(()=>{
     const items=rows();
     body.innerHTML=items.length?items.map(item=>{
       const last=Number(item.lastHandledAt||item.createdAt||0);
-      const origin=item.isPic?'EXP-PIC':(item.sourceType==='OFICIAL'?'Oficial':'Manual');
+      const origin=item.isPic?'EXP-PIC':'Manual';
       return '<tr><td><b>'+esc(item.address)+'</b></td><td>'+esc(statusLabel(item.status))+'</td><td>'+esc(item.corridor||'—')+'</td><td>'+esc(item.originRequestNumber||'—')+'</td><td>'+esc(origin)+'</td><td>'+(last?new Date(last).toLocaleString('pt-BR'):'—')+'</td></tr>';
     }).join(''):'<tr><td colspan="6"><div class="empty">Nenhum palete vinculado a você no momento.</div></td></tr>';
   }
@@ -2236,7 +2436,7 @@ const Indicators = (() => {
     UI.$('metricDown').textContent = down;
     UI.$('metricUp').textContent = up;
     UI.$('metricCanceled').textContent = canceled;
-    UI.$('metricOpen').textContent = data.requests.length;
+    UI.$('metricOpen').textContent = PalletSource.currentRequests().length;
     const productionRequest = Operation.getOpenProductionRequest();
     const productionTotal = productionRequest
       ? productionRequest.downCount + productionRequest.upCount
@@ -2260,7 +2460,7 @@ const Indicators = (() => {
         `).join('')
       : '<div class="empty">Sem movimentações registradas.</div>';
     const alerts = [];
-    data.requests.forEach(request => {
+    PalletSource.currentRequests().forEach(request => {
       const ageMinutes = Math.floor((Date.now() - request.createdAt) / 60000);
       const floorAgeMinutes = Math.floor((Date.now() - Number(request.loweredAt || request.createdAt)) / 60000);
       if(request.isPic && request.status === 'ready' && floorAgeMinutes >= 10){
@@ -2586,20 +2786,11 @@ const UsersAdmin=(()=>{
   }
   return{init,render};
 })();
-const SeleneIntegration=(()=>{const DEFAULT='',KEY='empilhamento_integracao_v20_entrega';let timer=null,badge=null,serverCfg=null;function defaults(){return{enabled:false,serverBase:DEFAULT,codGrupo:'',codEmp:'',routePending:'',routeAttendance:'',interval:10000,writeEnabled:false};}function local(){
-  try{
-    if(SecurityApi.isAccountCloud()){
-      return Object.assign(defaults(),AppState.getData().settings?.integration||{},{writeEnabled:false});
-    }
-    return Object.assign(defaults(),JSON.parse(localStorage.getItem(KEY)||'{}'),{writeEnabled:false});
-  }catch{return defaults();}
-}function settings(){return Object.assign(defaults(),serverCfg||local(),{writeEnabled:false});}async function loadServerConfig(){if(!SecurityApi.isServerMode())return settings();try{const c=await SecurityApi.getIntegrationConfig();if(c)serverCfg=Object.assign(defaults(),c,{writeEnabled:false});}catch{}return settings();}async function saveSettings(input={}){const c=settings(),n={enabled:input.enabled!==undefined?!!input.enabled:c.enabled,serverBase:String(input.serverBase??c.serverBase).trim().replace(/\/+$/,''),codGrupo:String(input.codGrupo??c.codGrupo).trim(),codEmp:String(input.codEmp??c.codEmp).trim(),routePending:String(input.routePending??c.routePending).trim(),routeAttendance:String(input.routeAttendance??c.routeAttendance).trim(),interval:Math.max(5000,Number(input.interval??c.interval)||10000),writeEnabled:false};if(SecurityApi.isServerMode())serverCfg=Object.assign(n,await SecurityApi.saveIntegrationConfig(n)||{}, {writeEnabled:false});
-else if(SecurityApi.isAccountCloud()){
-  const d=AppState.getData();
-  d.settings=d.settings||{};
-  d.settings.integration={...n,writeEnabled:false};
-  AppState.save({source:'integration-config'});
-}else localStorage.setItem(KEY,JSON.stringify(n));restart();return settings();}function ensureBadge(){if(badge)return badge;badge=document.createElement('div');badge.id='seleneConnectionBadge';badge.className='selene-badge selene-checking';badge.textContent='Selene: verificando...';(document.querySelector('.topbar')||document.querySelector('header'))?.appendChild(badge);return badge;}function status(t,x){const e=ensureBadge();e.className=`selene-badge selene-${t}`;e.textContent=x;e.title=x;}function unwrap(j){if(Array.isArray(j))return j;if(Array.isArray(j?.Response))return j.Response;if(Array.isArray(j?.response))return j.response;return [];}function date(v){const d=new Date(v);return Number.isNaN(d.getTime())?Date.now():d.getTime();}function corridor(a){const f=String(a||'').split('-')[0].trim().toUpperCase();if(f==='RECEB'||f.startsWith('RECEB'))return'RECEB';if(/^[A-Z]$/.test(f)){const i=f.charCodeAt(0)-65,s=65+Math.floor(i/2)*2;return`${String.fromCharCode(s)}-${String.fromCharCode(Math.min(s+1,90))}`;}const n=Number(f.replace(/\D/g,''));if(n>=1&&n<=30){const s=n%2===0?n-1:n;return`${s}-${s+1}`;}return'OUTROS';}function pic(i){try{return /\bPIC\b/i.test([i?.type,i?.origin,i?.source,i?.collector,i?.system,i?.tipo,i?.origem,JSON.stringify(i)].join(' '));}catch{return false;}}async function get(route){if(!route)throw new Error('Rota de leitura ainda não configurada pelo TI.');if(SecurityApi.isServerMode())return unwrap(await SecurityApi.integrationRead(route));const c=settings(),q=`codGrupo=${encodeURIComponent(c.codGrupo)}&codEmp=${encodeURIComponent(c.codEmp)}`,r=await fetch(`${c.serverBase.replace(/\/+$/,'')}/${String(route).replace(/^\/+/, '')}?${q}`,{cache:'no-store',headers:{Accept:'application/json'}});if(!r.ok)throw new Error(`HTTP ${r.status}`);return unwrap(await r.json());}function map(i,type){const req=Number(i.id??i.requestId??i.requisicao),address=String(i.address??i.endereco??'').trim(),isPic=pic(i),at=date(i.createdAt??i.dataHora??i.timestamp),att=type!=='pending';return{id:Number.isFinite(req)?900000000+req:Date.now()+Math.random(),externalId:req,address,operator:String(i.operator??i.operador??i.usuario??'Sistema'),status:type==='pending'?'waiting':(isPic?'ready':'floor'),corridor:corridor(address),createdAt:at,loweredAt:att?at:undefined,unlockedAt:att&&isPic?at:undefined,external:true,isPic,sourceType:isPic?'PIC':'OFICIAL'};}function merge(p,a){const d=AppState.getData(),loc=d.requests.filter(x=>!x.external),ext=[...p.map(x=>map(x,'pending')),...a.map(x=>map(x,'attendance'))],u=new Map();ext.forEach(x=>u.set(`${x.externalId}-${x.status}`,x));d.requests=[...loc,...u.values()];AppState.save({source:'selene-read'});Operation?.renderAll();}async function lists(){const c=settings();return{pending:await get(c.routePending),attendance:await get(c.routeAttendance)};}async function refresh(){if(SecurityApi.isServerMode()&&!AppState.getUser()){status('off','Selene: aguardando login');return{ok:false};}await loadServerConfig();const c=settings();if(!c.enabled){status('off','Selene: integração desligada');return{ok:false};}try{status('checking','Integração: atualizando...');const{pending,attendance}=await lists();merge(pending,attendance);status('online',`Integração conectada • ${pending.length} pendente(s) • ${attendance.length} em atendimento`);return{ok:true,pending:pending.length,attendance:attendance.length};}catch(e){status('offline','Integração oficial indisponível — operação do Site Selene continua ativa');return{ok:false,error:e.message};}}async function testConnection(){const start=Date.now();await loadServerConfig();const c=settings(),checks=[{name:'Camada de integração',ok:true,detail:SecurityApi.isServerMode()?'Servidor intermediário ativo; navegador não acessa o sistema oficial diretamente.':SecurityApi.isAccountCloud()?'Supabase autenticado; integração oficial depende do endpoint corporativo.':'Acesso direto sem backend corporativo.'},{name:'URL da API',ok:/^https?:\/\//i.test(c.serverBase),detail:c.serverBase}];try{const{pending,attendance}=await lists();checks.push({name:'Pendentes',ok:true,detail:`${pending.length} registro(s)`},{name:'Em atendimento',ok:true,detail:`${attendance.length} registro(s)`});return{ok:true,checks,durationMs:Date.now()-start};}catch(e){checks.push({name:'Leitura da API',ok:false,detail:e.message});return{ok:false,checks,durationMs:Date.now()-start};}}function integrationMap(){const c=settings();return{architecture:SecurityApi.isServerMode()?'Navegador → Servidor Site Selene → sistema oficial / coletor':'Navegador autenticado + Supabase',server:c.serverBase,settings:{enabled:c.enabled,codGrupo:c.codGrupo,codEmp:c.codEmp,routePending:c.routePending,routeAttendance:c.routeAttendance,interval:c.interval},writeEnabled:false,secretsInBrowser:false,readProxy:SecurityApi.isServerMode(),futureWrite:'Implementar somente no servidor após o TI confirmar a rota oficial de escrita, sessão e parâmetros de movimentação.'};}function integrationGuide(){const c=settings();return['CHECKLIST TI — SITE SELENE 2.0',`1. Definir servidor/API no Painel TI: ${c.serverBase||'[não configurado]'}.`,'2. Informar as duas rotas oficiais de leitura (pendentes e em atendimento).',`3. Validar os parâmetros de grupo/empresa conforme o ambiente oficial.`,'4. Confirmar autenticação/sessão usada pelos sistemas internos.','5. Confirmar a rota oficial de escrita e os parâmetros exigidos para descer/subir.','6. Confirmar a origem do EXP-PIC e o contrato de leitura.','7. Só confirmar a movimentação na interface após resposta positiva do sistema oficial.','8. Validar concorrência com dois operadores.','9. Homologar com palete autorizado.','10. Só então habilitar escrita no servidor.'].join('\n');}async function processRequest(){throw new Error('Escrita real bloqueada: deve ser implementada no servidor junto ao TI.');}function restart(){if(timer)clearInterval(timer);const c=settings();if(c.enabled)timer=setInterval(refresh,Math.max(5000,c.interval));}async function init(){ensureBadge();if(!SecurityApi.isServerMode()||AppState.getUser()){await loadServerConfig();refresh();}else status('off','Selene: aguardando login');restart();document.addEventListener('security:login',()=>loadServerConfig().then(refresh));}return{init,refresh,integrationMap,processRequest,getSettings:settings,saveSettings,testConnection,integrationGuide,loadServerConfig};})();;
+// Fonte única dos paletes: os dados do próprio sistema (Supabase ou demonstração).
+const PalletSource=(()=>{
+  function currentRequests(){return AppState.getData().requests;}
+  return{currentRequests};
+})();;
 const Reports = (() => {
   function escapeHtml(value=''){
     return String(value).replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[char]);
@@ -2609,7 +2800,7 @@ const Reports = (() => {
     if(!win){ UI.toast('O navegador bloqueou a janela do relatório.'); return; }
     win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>
       body{font-family:Arial,sans-serif;color:#17201d;margin:32px}header{border-bottom:3px solid #0f6b52;padding-bottom:16px;margin-bottom:22px}h1{margin:0;color:#0f6b52}header p{color:#66756f}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.card{border:1px solid #d9e4df;border-radius:12px;padding:14px}.card span{display:block;color:#6c7a74;font-size:12px}.card b{font-size:28px;display:block;margin-top:6px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border-bottom:1px solid #d9e4df;padding:10px;text-align:left;font-size:12px}th{background:#edf7f3}footer{margin-top:30px;color:#6c7a74;font-size:11px}.no-print{margin:0 0 20px;padding:10px 16px;border:0;border-radius:8px;background:#0f6b52;color:white;font-weight:bold}@media print{.no-print{display:none}body{margin:12mm}.grid{grid-template-columns:repeat(4,1fr)}}
-    </style></head><body><button class="no-print" id="printReportButton">Imprimir / Salvar em PDF</button><header><h1>${escapeHtml(title)}</h1><p>Site Selene 2.0 · Gerado em ${new Date().toLocaleString('pt-BR')}</p></header>${body}<footer>Desenvolvimento inicial: InfoTech.io · Relatório gerado para conferência operacional.</footer></body></html>`);
+    </style></head><body><button class="no-print" id="printReportButton">Imprimir / Salvar em PDF</button><header><h1>${escapeHtml(title)}</h1><p>Sistema de Empilhadores 2.0 · Gerado em ${new Date().toLocaleString('pt-BR')}</p></header>${body}<footer>Desenvolvimento inicial: InfoTech.io · Relatório gerado para conferência operacional.</footer></body></html>`);
     win.document.close();
     win.document.getElementById('printReportButton')?.addEventListener('click',()=>win.print());
     AppState.addAudit('Relatório gerado',title,{category:'relatorio'});
@@ -2633,7 +2824,7 @@ const Reports = (() => {
   }
   return {init,printOperationalReport,printSelectedProduction};
 })();;
-const Audit=(()=>{let secure=[];function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function group(i){const t=`${i.action||''} ${i.details||''}`.toLowerCase();if(/login realizado|login negado|login bloqueado/.test(t))return'login';if(/logout/.test(t))return'logout';if(/tablet|dispositivo|equipamento/.test(t))return'dispositivo';if(/seguran|csrf|concorrente|permiss/.test(`${i.category} ${t}`))return'seguranca';if(i.category==='operacao')return'movimentacao';if(i.category==='usuario')return'usuarios';if(i.category==='integracao')return'integracao';if(i.category==='relatorio')return'relatorio';return'outros';}async function load(){if((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())&&Permissions.can('audit'))try{secure=await SecurityApi.getSecureAudit();}catch{secure=[];}else secure=[];}function all(){const arr=[...secure,...(AppState.getData().auditLog||[])].sort((a,b)=>Number(b.time)-Number(a.time)),seen=new Set();return arr.filter(i=>{const k=`${Math.round(Number(i.time||0)/2000)}|${i.action}|${i.details}|${i.actorMatricula}`;if(seen.has(k))return false;seen.add(k);return true;});}function rows(){const q=(UI.$('auditSearchInput')?.value||'').toLowerCase(),cat=UI.$('auditCategoryFilter')?.value||'',actor=UI.$('auditUserFilter')?.value||'',role=UI.$('auditRoleFilter')?.value||'',event=UI.$('auditEventFilter')?.value||'',src=UI.$('auditSourceFilter')?.value||'',from=UI.$('auditDateFrom')?.value?new Date(`${UI.$('auditDateFrom').value}T00:00:00`).getTime():0,to=UI.$('auditDateTo')?.value?new Date(`${UI.$('auditDateTo').value}T23:59:59`).getTime():Infinity;return all().filter(i=>(!cat||i.category===cat)&&(!actor||i.actorMatricula===actor)&&(!role||i.actorRole===role)&&(!event||group(i)===event)&&(!src||((src==='server')===(i.source==='servidor-seguro')))&&Number(i.time)>=from&&Number(i.time)<=to&&(!q||[i.action,i.details,i.actorName,i.actorMatricula].join(' ').toLowerCase().includes(q)));}function users(){const s=UI.$('auditUserFilter');if(!s)return;const cur=s.value,map=new Map();[...AppState.users.map(u=>({matricula:u.matricula,nome:u.nome})),...all().map(i=>({matricula:i.actorMatricula,nome:i.actorName}))].filter(x=>x.matricula&&x.matricula!=='sistema').forEach(x=>map.set(x.matricula,x));const a=[...map.values()].sort((a,b)=>a.nome.localeCompare(b.nome));s.innerHTML='<option value="">Todos os usuários</option>'+a.map(x=>`<option value="${esc(x.matricula)}">${esc(x.nome)} · ${esc(x.matricula)}</option>`).join('');if(a.some(x=>x.matricula===cur))s.value=cur;}async function render(reload=true){if(!Permissions.can('audit'))return;if(reload)await load();users();const r=rows(),b=UI.$('auditTableBody');UI.$('auditCount').textContent=`${r.length} registro${r.length===1?'':'s'}`;b.innerHTML=r.length?r.slice(0,1500).map(i=>`<tr><td>${new Date(i.time).toLocaleString('pt-BR')}<small class="table-detail">${i.source==='servidor-seguro'?'Servidor seguro':'Interface'}</small></td><td><span class="audit-category ${esc(i.category)}">${esc(i.category)}</span></td><td><b>${esc(i.action)}</b><small class="table-detail">${esc(i.details)}</small></td><td>${esc(i.actorName)}<small class="table-detail">${esc(i.actorMatricula)} · ${esc(AppState.getRoleLabel(i.actorRole))}</small></td></tr>`).join(''):'<tr><td colspan="4"><div class="empty">Nenhum registro encontrado.</div></td></tr>';}function clear(){['auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo','auditSearchInput'].forEach(id=>{const e=UI.$(id);if(e)e.value='';});render(false);}function exportCsv(){const r=rows(),cell=v=>`"${String(v??'').replace(/"/g,'""')}"`,csv=[['Data/Hora','Origem','Categoria','Evento','Ação','Detalhes','Usuário','Matrícula','Perfil'],...r.map(i=>[new Date(i.time).toLocaleString('pt-BR'),i.source==='servidor-seguro'?'Servidor seguro':'Interface',i.category,group(i),i.action,i.details,i.actorName,i.actorMatricula,AppState.getRoleLabel(i.actorRole)])].map(x=>x.map(cell).join(';')).join('\n'),blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='auditoria-site-selene.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),500);}function init(){['auditSearchInput','auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo'].forEach(id=>UI.$(id)?.addEventListener(id==='auditSearchInput'?'input':'change',()=>render(false)));UI.$('auditClearFilters')?.addEventListener('click',clear);UI.$('exportAuditCsv')?.addEventListener('click',exportCsv);document.addEventListener('view:changed',e=>{if(e.detail.name==='auditoria')render();});}return{init,render};})();;
+const Audit=(()=>{let secure=[];function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function group(i){const t=`${i.action||''} ${i.details||''}`.toLowerCase();if(/login realizado|login negado|login bloqueado/.test(t))return'login';if(/logout/.test(t))return'logout';if(/tablet|dispositivo|equipamento/.test(t))return'dispositivo';if(/seguran|csrf|concorrente|permiss/.test(`${i.category} ${t}`))return'seguranca';if(i.category==='operacao')return'movimentacao';if(i.category==='usuario')return'usuarios';if(i.category==='integracao')return'integracao';if(i.category==='relatorio')return'relatorio';return'outros';}async function load(){if((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())&&Permissions.can('audit'))try{secure=await SecurityApi.getSecureAudit();}catch{secure=[];}else secure=[];}function all(){const arr=[...secure,...(AppState.getData().auditLog||[])].sort((a,b)=>Number(b.time)-Number(a.time)),seen=new Set();return arr.filter(i=>{const k=`${Math.round(Number(i.time||0)/2000)}|${i.action}|${i.details}|${i.actorMatricula}`;if(seen.has(k))return false;seen.add(k);return true;});}function rows(){const q=(UI.$('auditSearchInput')?.value||'').toLowerCase(),cat=UI.$('auditCategoryFilter')?.value||'',actor=UI.$('auditUserFilter')?.value||'',role=UI.$('auditRoleFilter')?.value||'',event=UI.$('auditEventFilter')?.value||'',src=UI.$('auditSourceFilter')?.value||'',from=UI.$('auditDateFrom')?.value?new Date(`${UI.$('auditDateFrom').value}T00:00:00`).getTime():0,to=UI.$('auditDateTo')?.value?new Date(`${UI.$('auditDateTo').value}T23:59:59`).getTime():Infinity;return all().filter(i=>(!cat||i.category===cat)&&(!actor||i.actorMatricula===actor)&&(!role||i.actorRole===role)&&(!event||group(i)===event)&&(!src||((src==='server')===(i.source==='servidor-seguro')))&&Number(i.time)>=from&&Number(i.time)<=to&&(!q||[i.action,i.details,i.actorName,i.actorMatricula].join(' ').toLowerCase().includes(q)));}function users(){const s=UI.$('auditUserFilter');if(!s)return;const cur=s.value,map=new Map();[...AppState.users.map(u=>({matricula:u.matricula,nome:u.nome})),...all().map(i=>({matricula:i.actorMatricula,nome:i.actorName}))].filter(x=>x.matricula&&x.matricula!=='sistema').forEach(x=>map.set(x.matricula,x));const a=[...map.values()].sort((a,b)=>a.nome.localeCompare(b.nome));s.innerHTML='<option value="">Todos os usuários</option>'+a.map(x=>`<option value="${esc(x.matricula)}">${esc(x.nome)} · ${esc(x.matricula)}</option>`).join('');if(a.some(x=>x.matricula===cur))s.value=cur;}async function render(reload=true){if(!Permissions.can('audit'))return;if(reload)await load();users();const r=rows(),b=UI.$('auditTableBody');UI.$('auditCount').textContent=`${r.length} registro${r.length===1?'':'s'}`;b.innerHTML=r.length?r.slice(0,1500).map(i=>`<tr><td>${new Date(i.time).toLocaleString('pt-BR')}<small class="table-detail">${i.source==='servidor-seguro'?'Servidor seguro':'Interface'}</small></td><td><span class="audit-category ${esc(i.category)}">${esc(i.category)}</span></td><td><b>${esc(i.action)}</b><small class="table-detail">${esc(i.details)}</small></td><td>${esc(i.actorName)}<small class="table-detail">${esc(i.actorMatricula)} · ${esc(AppState.getRoleLabel(i.actorRole))}</small></td></tr>`).join(''):'<tr><td colspan="4"><div class="empty">Nenhum registro encontrado.</div></td></tr>';}function clear(){['auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo','auditSearchInput'].forEach(id=>{const e=UI.$(id);if(e)e.value='';});render(false);}function exportCsv(){const r=rows(),cell=v=>`"${String(v??'').replace(/"/g,'""')}"`,csv=[['Data/Hora','Origem','Categoria','Evento','Ação','Detalhes','Usuário','Matrícula','Perfil'],...r.map(i=>[new Date(i.time).toLocaleString('pt-BR'),i.source==='servidor-seguro'?'Servidor seguro':'Interface',i.category,group(i),i.action,i.details,i.actorName,i.actorMatricula,AppState.getRoleLabel(i.actorRole)])].map(x=>x.map(cell).join(';')).join('\n'),blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='auditoria-empilhadores.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),500);}function init(){['auditSearchInput','auditCategoryFilter','auditUserFilter','auditRoleFilter','auditEventFilter','auditSourceFilter','auditDateFrom','auditDateTo'].forEach(id=>UI.$(id)?.addEventListener(id==='auditSearchInput'?'input':'change',()=>render(false)));UI.$('auditClearFilters')?.addEventListener('click',clear);UI.$('exportAuditCsv')?.addEventListener('click',exportCsv);document.addEventListener('view:changed',e=>{if(e.detail.name==='auditoria')render();});}return{init,render};})();;
 const Dashboard = (() => {
   let timer = null;
   function todayStart(){
@@ -2675,11 +2866,12 @@ const Dashboard = (() => {
   }
   function render(){
     const data=AppState.getData();
-    const history=data.history || [];
-    const today=history.filter(item=>item.time>=todayStart() && item.direction);
-    const waiting=data.requests.filter(item=>item.status==='waiting');
-    const floor=data.requests.filter(item=>item.status==='floor');
-    const ready=data.requests.filter(item=>item.status==='ready');
+    const pallets=PalletSource.currentRequests();
+    const history=data.history;
+    const today=history.filter(item=>item.direction && item.time>=todayStart());
+    const waiting=pallets.filter(item=>item.status==='waiting');
+    const floor=pallets.filter(item=>item.status==='floor');
+    const ready=pallets.filter(item=>item.status==='ready');
     const activeRequests=data.productionRequests.filter(item=>item.status==='open');
     const waitAvg=waiting.length ? waiting.reduce((sum,item)=>sum+(Date.now()-item.createdAt)/60000,0)/waiting.length : 0;
     UI.$('dashWaiting').textContent=waiting.length;
@@ -2706,7 +2898,7 @@ const Dashboard = (() => {
         <div><b>${item.address}</b><small>${item.action} · ${item.operator}</small></div>
         <time>${new Date(item.time).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</time>
       </div>`).join('') : '<div class="empty compact">Nenhuma atividade registrada.</div>';
-    const picOverdue=data.requests.filter(item=>item.isPic && item.status==='ready' && Date.now()-Number(item.loweredAt||item.createdAt)>=10*60000);
+    const picOverdue=pallets.filter(item=>item.isPic && item.status==='ready' && Date.now()-Number(item.loweredAt||item.createdAt)>=10*60000);
     const normalFloorLong=floor.filter(item=>!item.isPic && Date.now()-Number(item.loweredAt||item.createdAt)>=80*60000);
     const critical=[
       ...picOverdue.map(item=>({address:item.address,text:`EXP-PIC no chão há ${Math.floor((Date.now()-(item.loweredAt||item.createdAt))/60000)} min · subir agora`,type:'danger'})),
@@ -2736,13 +2928,15 @@ const Dashboard = (() => {
   return {init,render};
 })();;
 const DataSync = (() => {
-  const BASE='/api/site-selene';
+  const BASE='/api/empilhadores';
   let connected=false;
   let applyingRemote=false;
   let pushTimer=null;
   let pollTimer=null;
   let lastRemoteUpdatedAt=0;
   let lastRemoteRevision=null;
+  let pushInFlight=null;
+  let localDirty=false;
 
   function cloud(){return typeof SecurityApi!=='undefined'&&SecurityApi.isAccountCloud();}
 
@@ -2776,8 +2970,15 @@ const DataSync = (() => {
     return response.status===204?null:response.json();
   }
 
-  async function push(){
-    if(!connected || applyingRemote || AppState.getData().settings?.centralSyncEnabled===false) return;
+  function push(){
+    if(!connected || applyingRemote || AppState.getData().settings?.centralSyncEnabled===false) return Promise.resolve();
+    // Só uma gravação central por vez. Uma edição durante a gravação será
+    // enviada depois, com a revisão já confirmada pelo servidor.
+    if(pushInFlight) return pushInFlight;
+    clearTimeout(pushTimer);
+    pushTimer=null;
+    localDirty=false;
+    pushInFlight=(async()=>{
     try{
       const snapshot=AppState.exportOperationalSnapshot();
       const result=await request('/snapshot',{method:'PUT',body:JSON.stringify(snapshot)});
@@ -2785,9 +2986,13 @@ const DataSync = (() => {
       lastRemoteUpdatedAt=at;
       lastRemoteRevision=Number(result?.revision ?? lastRemoteRevision ?? 0);
       AppState.getData().meta=AppState.getData().meta||{};
-      AppState.getData().meta.updatedAt=at;
       AppState.getData().meta.cloudInitialized=true;
-      try{localStorage.setItem('empilhamento_2_0_state_entrega_v2',JSON.stringify(AppState.getData()));}catch{}
+      // Uma alteração ocorrida enquanto a rede respondia não pode perder
+      // seu timestamp para o snapshot anterior.
+      if(!localDirty){
+        AppState.getData().meta.updatedAt=at;
+        try{EmpMode.storage.setItem('empilhamento_2_0_state_entrega_v2',JSON.stringify(AppState.getData()));}catch{}
+      }
       setStatus('online',cloud()?'Supabase sincronizado':'Dados centralizados');
       return result;
     }catch(error){
@@ -2803,10 +3008,19 @@ const DataSync = (() => {
       console.warn('Falha ao enviar dados ao servidor central:',error);
       throw error;
     }
+    })();
+    return pushInFlight.finally(()=>{
+      pushInFlight=null;
+      if(localDirty && connected){
+        clearTimeout(pushTimer);
+        pushTimer=setTimeout(()=>push().catch(()=>{}),500);
+      }
+    });
   }
 
   function schedulePush(){
     if(applyingRemote || !connected) return;
+    localDirty=true;
     clearTimeout(pushTimer);
     pushTimer=setTimeout(()=>push().catch(()=>{}),500);
   }
@@ -2833,15 +3047,24 @@ const DataSync = (() => {
   }
 
   async function pull(initial=false){
-    if(!connected || AppState.getData().settings?.centralSyncEnabled===false) return;
+    if(!connected || localDirty || pushInFlight || AppState.getData().settings?.centralSyncEnabled===false) return;
     try{
+      const previousRevision=lastRemoteRevision;
       const remote=await request('/snapshot');
+      // A consulta pode ter começado antes de uma edição neste dispositivo.
+      // Nunca importar uma resposta antiga sobre uma alteração ainda pendente.
+      if(localDirty || pushInFlight) return;
       if(!remote?.snapshot){
         if(initial) await push();
         return;
       }
       const remoteUpdatedAt=Number(remote.updatedAt || remote.snapshot.updatedAt || 0);
-      lastRemoteRevision=Number(remote.revision ?? lastRemoteRevision ?? 0);
+      const incomingRevision=remote.revision==null ? null : Number(remote.revision);
+      if(incomingRevision!==null && (!Number.isSafeInteger(incomingRevision) || incomingRevision<0))
+        throw new Error('Revisão central inválida.');
+      // Resposta antiga nunca deve reduzir a revisão reconhecida.
+      if(incomingRevision!==null && lastRemoteRevision!==null && incomingRevision<lastRemoteRevision) return;
+      if(incomingRevision!==null) lastRemoteRevision=incomingRevision;
       const localUpdatedAt=Number(AppState.getData().meta?.updatedAt || 0);
       const remoteInitialized=Boolean(remote.cloudInitialized||remote.snapshot?.data?.meta?.cloudInitialized);
       lastRemoteUpdatedAt=Math.max(lastRemoteUpdatedAt,remoteUpdatedAt);
@@ -2858,7 +3081,10 @@ const DataSync = (() => {
         return;
       }
 
-      if(remoteUpdatedAt>localUpdatedAt+50){
+      // Em aparelhos com relógios diferentes, a revisão do Supabase é mais
+      // confiável que comparar Date.now() do PC com Date.now() do tablet.
+      const newerRevision=incomingRevision!==null && previousRevision!==null && incomingRevision>previousRevision;
+      if(newerRevision || remoteUpdatedAt>localUpdatedAt+50){
         await applyRemote(remote,remoteUpdatedAt);
         setStatus('online',cloud()?'Dados atualizados do Supabase':'Dados atualizados do servidor');
       }
@@ -2870,10 +3096,10 @@ const DataSync = (() => {
 
   async function initialize(){
     if(!AppState.getUser()){
-      setStatus(location.protocol==='file:'?'local':'offline',location.protocol==='file:'?'Dados somente neste navegador':'Entre para conectar ao servidor');
+      setStatus(EmpMode.local?'local':'offline',EmpMode.local?'Dados somente neste navegador':'Entre para conectar ao servidor');
       return;
     }
-    if(location.protocol==='file:'){
+    if(EmpMode.local){
       setStatus('local','Dados somente neste navegador');
       return;
     }
@@ -2893,23 +3119,34 @@ const DataSync = (() => {
 
   async function forceSync(){
     if(!AppState.getUser()){UI.toast('Entre no sistema antes de sincronizar.');return;}
-    if(location.protocol==='file:'){
+    if(EmpMode.local){
       UI.toast('Abra pelo site publicado para compartilhar os dados.');
       return;
     }
     if(!connected) await initialize();
     if(connected){
-      await pull(false);
-      await push();
-      UI.toast(cloud()?'Sincronização com Supabase concluída.':'Sincronização concluída.');
-      AppState.addAudit('Sincronização manual',cloud()?'Dados enviados e recebidos do Supabase.':'Dados enviados e recebidos do servidor local.',{category:'integracao'});
+      try{
+        if(pushInFlight) await pushInFlight;
+        if(localDirty){
+          const result=await push();
+          if(result?.conflict) return;
+        }else{
+          // Clicar em "Sincronizar agora" sem mudanças locais consulta o
+          // servidor, mas não sobrescreve a operação de outro equipamento.
+          await pull(false);
+        }
+        UI.toast(cloud()?'Sincronização com Supabase concluída.':'Sincronização concluída.');
+        AppState.addAudit('Sincronização manual',cloud()?'Consulta central concluída.':'Consulta ao servidor concluída.',{category:'integracao',save:false});
+      }catch(error){
+        UI.toast('Não foi possível sincronizar: '+String(error?.message||'erro de conexão'));
+      }
     }
   }
 
   function init(){
     document.addEventListener('app:state-saved',schedulePush);
     UI.$('forceCentralSync')?.addEventListener('click',forceSync);
-    initialize();
+    return initialize();
   }
 
   async function reconnect(){
@@ -2932,7 +3169,7 @@ const DataTools = (() => {
   function csvCell(value){ return `"${String(value ?? '').replace(/"/g,'""')}"`; }
   function exportBackup(){
     const stamp = new Date().toISOString().slice(0,10);
-    download(`site-selene-backup-${stamp}.json`, JSON.stringify((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())?AppState.exportOperationalSnapshot():AppState.exportSnapshot(), null, 2), 'application/json');
+    download(`empilhadores-backup-${stamp}.json`, JSON.stringify((SecurityApi.isServerMode()||SecurityApi.isAccountCloud())?AppState.exportOperationalSnapshot():AppState.exportSnapshot(), null, 2), 'application/json');
     AppState.addAudit('Backup exportado',(SecurityApi.isServerMode()||SecurityApi.isAccountCloud())?'Backup operacional sem credenciais gerado.':'Cópia local completa gerada.',{category:'sistema'});
     UI.toast('Backup exportado com sucesso.');
   }
@@ -2950,25 +3187,19 @@ const DataTools = (() => {
   function exportHistory(){
     const rows = AppState.getData().history.map(item => [new Date(item.time).toLocaleString('pt-BR'), item.requestNumber || '', item.address, item.action, item.operator, item.tabletName || '']);
     const csv = [['Data/Hora','Requisição','Palet','Ação','Operador','Equipamento'], ...rows].map(row => row.map(csvCell).join(';')).join('\n');
-    download('historico-site-selene.csv', '\ufeff'+csv, 'text/csv;charset=utf-8');
+    download('historico-empilhadores.csv', '\ufeff'+csv, 'text/csv;charset=utf-8');
     AppState.addAudit('Histórico exportado','Arquivo CSV de movimentações gerado.',{category:'relatorio'});
   }
   function exportProduction(){
     const rows = AppState.getData().productionRequests.map(r => [r.number,r.userName,r.tabletName||'',new Date(r.startedAt).toLocaleString('pt-BR'),r.endedAt?new Date(r.endedAt).toLocaleString('pt-BR'):'',r.status==='open'?'Em andamento':'Encerrada',r.downCount||0,r.upCount||0,(r.downCount||0)+(r.upCount||0)]);
     const csv = [['Requisição','Empilhador','Equipamento','Início','Fim','Situação','Desceram','Subiram','Total'],...rows].map(row => row.map(csvCell).join(';')).join('\n');
-    download('requisicoes-site-selene.csv','\ufeff'+csv,'text/csv;charset=utf-8');
+    download('requisicoes-empilhadores.csv','\ufeff'+csv,'text/csv;charset=utf-8');
     AppState.addAudit('Requisições exportadas','Arquivo CSV de produção gerado.',{category:'relatorio'});
   }
   function updateEnvironment(){
-    const mode=UI.$('environmentMode'), storage=UI.$('storageMode'), integration=UI.$('integrationMode');
-    if(mode) mode.textContent = location.protocol === 'file:' ? 'Arquivo local' : (SecurityApi.isAccountCloud() ? 'Produção · Supabase' : 'Servidor local');
-    if(storage) storage.textContent = location.protocol === 'file:' ? 'Neste navegador + backup manual' : 'Supabase + navegador';
-    if(integration){
-      const badge=document.getElementById('seleneConnectionBadge');
-      integration.textContent = badge?.textContent || 'Verificando...';
-      const observer=new MutationObserver(()=> integration.textContent=badge.textContent);
-      if(badge) observer.observe(badge,{childList:true,characterData:true,subtree:true});
-    }
+    const mode=UI.$('environmentMode'), storage=UI.$('storageMode');
+    if(mode) mode.textContent = EmpMode.local ? 'Arquivo local' : (SecurityApi.isAccountCloud() ? 'Produção · Supabase' : 'Servidor local');
+    if(storage) storage.textContent = EmpMode.local ? 'Neste navegador + backup manual' : 'Supabase + navegador';
   }
   function init(){
     UI.$('exportBackupButton')?.addEventListener('click',exportBackup);
@@ -2981,20 +3212,19 @@ const DataTools = (() => {
   }
   return {init};
 })();;
-const TechnicalPanel=(()=>{function bytes(v){if(v<1024)return`${v} B`;if(v<1048576)return`${(v/1024).toFixed(1)} KB`;return`${(v/1048576).toFixed(2)} MB`;}function ls(){let t=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i)||'';t+=k.length+(localStorage.getItem(k)||'').length;}return t*2;}function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function map(){try{return SeleneIntegration.integrationMap();}catch{return{writeEnabled:false};}}function download(name,content,type='application/json'){const b=new Blob([content],{type}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),500);}async function security(){const box=UI.$('techSecurityDetails'),mode=UI.$('techSecurityMode');if(!box)return;let s;try{s=await SecurityApi.getSecurityStatus();}catch(e){s={mode:'indisponível',passwordStorage:'—'};}const server=SecurityApi.isServerMode(),cloud=SecurityApi.isAccountCloud();mode.textContent=server?'SERVIDOR SEGURO':cloud?'SUPABASE CENTRAL':'MODO LOCAL';const items=[
+const TechnicalPanel=(()=>{function bytes(v){if(v<1024)return`${v} B`;if(v<1048576)return`${(v/1024).toFixed(1)} KB`;return`${(v/1048576).toFixed(2)} MB`;}function ls(){let t=0;for(let i=0;i<EmpMode.storage.length;i++){const k=EmpMode.storage.key(i)||'';t+=k.length+(EmpMode.storage.getItem(k)||'').length;}return t*2;}function esc(v=''){return String(v).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'})[c]);}function download(name,content,type='application/json'){const b=new Blob([content],{type}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),500);}async function security(){const box=UI.$('techSecurityDetails'),mode=UI.$('techSecurityMode');if(!box)return;let s;try{s=await SecurityApi.getSecurityStatus();}catch(e){s={mode:'indisponível',passwordStorage:'—'};}const server=SecurityApi.isServerMode(),cloud=SecurityApi.isAccountCloud();mode.textContent=server?'SERVIDOR SEGURO':cloud?'SUPABASE CENTRAL':'MODO LOCAL';const items=[
 ['Senhas',s.passwordStorage||'Local',(server||cloud)?'Autenticação central; senhas não entram no snapshot operacional.':'Credenciais locais.'],
 ['Sessão',server?'Cookie HttpOnly':cloud?'Token Supabase por sessão':'SessionStorage',server?`Protegida do JavaScript · ${s.sessionIdleMinutes||'—'} min de inatividade`:cloud?'Sessão autenticada no Supabase.':'Sessão local.'],
 ['Auditoria',s.secureAudit?'CENTRAL + LOCAL':'LOCAL',s.secureAudit?'Eventos administrativos persistidos fora do navegador.':'Somente navegador.'],
 ['Dados operacionais',cloud?'SUPABASE':server?'SERVIDOR':'LOCAL',cloud?'Paletes, requisições, dispositivos e histórico são sincronizados entre aparelhos.':server?'Snapshot central do servidor.':'Sem sincronização central.'],
 ['Concorrência',cloud||server?'LOCK CENTRAL':'LOCAL',cloud||server?'O mesmo palete não pode ser movimentado ao mesmo tempo por dois operadores.':'Sem lock central.'],
-['Backups',cloud?'DIÁRIO':s.automaticBackups?'AUTOMÁTICOS':'N/A',cloud?'Snapshot operacional anterior preservado diariamente no Supabase.':s.automaticBackups?'Cópias privadas diárias com retenção limitada.':'Sem backup automático.'],
-['Sistema oficial','PENDENTE DE API', 'A integração de escrita com o sistema interno depende das rotas e autenticação fornecidas pelo TI da empresa.']
-];box.innerHTML=items.map(([l,v,d])=>`<article class="${server?'good':'warn'}"><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(d)}</small></article>`).join('');}async function render(){if(!Permissions.can('technical'))return;await SeleneIntegration.loadServerConfig?.();const d=AppState.getData(),m=map(),c=SeleneIntegration.getSettings();UI.$('techVersion').textContent=d.version||'2.0';UI.$('techProtocol').textContent=location.protocol.replace(':','').toUpperCase();UI.$('techHost').textContent=location.host||'arquivo local';UI.$('techStorage').textContent=bytes(ls());const rows=[['Usuários',AppState.users.length],['Contas TI',AppState.users.filter(u=>u.role==='ti').length],['Requisições abertas',(d.productionRequests||[]).filter(r=>r.status==='open').length],['Paletes na operação',(d.requests||[]).length],['Sincronização',DataSync.isConnected()?'Conectada':'Local/offline'],['Autenticação',SecurityApi.isServerMode()?'Servidor + sessão':SecurityApi.isAccountCloud()?'Supabase Auth':'Modo local'],['Sistema oficial pelo navegador',SecurityApi.isServerMode()?'NÃO':SecurityApi.isAccountCloud()?'Somente leitura quando a API permitir CORS':'Direto no navegador'],['Escrita oficial',m.writeEnabled?'LIBERADA':'BLOQUEADA']];UI.$('techDiagnostics').innerHTML=rows.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');UI.$('techIntegrationMap').textContent=JSON.stringify(m,null,2);UI.$('techApiBase').value=c.serverBase||'';UI.$('techCodGrupo').value=c.codGrupo||'';UI.$('techCodEmp').value=c.codEmp||'';UI.$('techRoutePending').value=c.routePending||'';UI.$('techRouteAttendance').value=c.routeAttendance||'';UI.$('techInterval').value=Math.round(Number(c.interval||10000)/1000);UI.$('techIntegrationEnabled').checked=c.enabled!==false;UI.$('techIntegrationGuide').textContent=SeleneIntegration.integrationGuide();UI.$('techIntegrationNotes').value=d.settings?.tiIntegrationNotes||'';await security();}function result(r){const b=UI.$('techConnectionResult');if(!b)return;b.className=`tech-test-result ${r?.ok?'ok':'error'}`;b.innerHTML=`<div class="tech-test-head"><b>${r?.ok?'✓ Leitura validada':'⚠ Verificação incompleta'}</b><span>${r?.durationMs??''} ms</span></div>${(r?.checks||[]).map(c=>`<div class="tech-test-line"><span class="${c.ok?'ok':'bad'}">${c.ok?'✓':'×'}</span><div><b>${esc(c.name)}</b><small>${esc(c.detail)}</small></div></div>`).join('')}`;}async function saveCfg(){const b=UI.$('techSaveIntegration');b.disabled=true;b.textContent='Salvando...';try{const n=await SeleneIntegration.saveSettings({enabled:UI.$('techIntegrationEnabled').checked,serverBase:UI.$('techApiBase').value,codGrupo:UI.$('techCodGrupo').value,codEmp:UI.$('techCodEmp').value,routePending:UI.$('techRoutePending').value,routeAttendance:UI.$('techRouteAttendance').value,interval:Number(UI.$('techInterval').value||10)*1000});AppState.addAudit('Configuração de integração alterada',`Servidor ${n.serverBase} · grupo ${n.codGrupo} · empresa ${n.codEmp}.`,{category:'integracao',secure:!SecurityApi.isServerMode()});UI.toast(SecurityApi.isServerMode()?'Configuração salva no servidor.':SecurityApi.isAccountCloud()?'Configuração salva no Supabase.':'Configuração local salva no navegador.');}catch(e){UI.toast(e.message);}finally{b.disabled=false;b.textContent='Salvar configuração';render();}}async function test(){const b=UI.$('techTestConnection');b.disabled=true;b.textContent='Testando...';try{const r=await SeleneIntegration.testConnection();result(r);AppState.addAudit('Validação de integração',r.ok?'Leitura validada.':'Leitura não concluída.',{category:'integracao',severity:r.ok?'info':'warning'});}finally{b.disabled=false;b.textContent='Testar conexão e leitura';render();}}function notes(){const d=AppState.getData();d.settings=d.settings||{};d.settings.tiIntegrationNotes=UI.$('techIntegrationNotes').value||'';AppState.save({source:'technical-notes'});UI.toast('Anotações salvas.');}async function guide(){const t=SeleneIntegration.integrationGuide();try{await navigator.clipboard.writeText(t);UI.toast('Roteiro copiado.');}catch{download('roteiro-integracao-selene.txt',t,'text/plain;charset=utf-8');}}function init(){UI.$('techRefresh')?.addEventListener('click',render);UI.$('techForceSync')?.addEventListener('click',()=>DataSync.forceSync());UI.$('techRefreshSelene')?.addEventListener('click',async()=>{await SeleneIntegration.refresh();render();});UI.$('techSaveIntegration')?.addEventListener('click',saveCfg);UI.$('techTestConnection')?.addEventListener('click',test);UI.$('techCopyGuide')?.addEventListener('click',guide);UI.$('techSaveNotes')?.addEventListener('click',notes);UI.$('techDownloadMap')?.addEventListener('click',()=>download('mapa-integracao-site-selene.json',JSON.stringify(map(),null,2)));UI.$('techDownloadSnapshot')?.addEventListener('click',()=>download(`site-selene-snapshot-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(AppState.exportOperationalSnapshot(),null,2)));document.addEventListener('view:changed',e=>{if(e.detail.name==='tecnico')render();});}return{init,render};})();;
+['Backups',cloud?'DIÁRIO':s.automaticBackups?'AUTOMÁTICOS':'N/A',cloud?'Snapshot operacional anterior preservado diariamente no Supabase.':s.automaticBackups?'Cópias privadas diárias com retenção limitada.':'Sem backup automático.']
+];box.innerHTML=items.map(([l,v,d])=>`<article class="${server?'good':'warn'}"><span>${esc(l)}</span><b>${esc(v)}</b><small>${esc(d)}</small></article>`).join('');}async function render(){if(!Permissions.can('technical'))return;const d=AppState.getData();UI.$('techVersion').textContent=d.version||'2.0';UI.$('techProtocol').textContent=location.protocol.replace(':','').toUpperCase();UI.$('techHost').textContent=location.host||'arquivo local';UI.$('techStorage').textContent=bytes(ls());const rows=[['Usuários',AppState.users.length],['Contas TI',AppState.users.filter(u=>u.role==='ti').length],['Requisições abertas',(d.productionRequests||[]).filter(r=>r.status==='open').length],['Paletes na operação',PalletSource.currentRequests().length],['Sincronização',DataSync.isConnected()?'Conectada':'Local/offline'],['Autenticação',SecurityApi.isServerMode()?'Servidor + sessão':SecurityApi.isAccountCloud()?'Supabase Auth':'Modo local']];UI.$('techDiagnostics').innerHTML=rows.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('');UI.$('techIntegrationNotes').value=d.settings?.tiIntegrationNotes||'';await security();}function notes(){const d=AppState.getData();d.settings=d.settings||{};d.settings.tiIntegrationNotes=UI.$('techIntegrationNotes').value||'';AppState.save({source:'technical-notes'});UI.toast('Anotações salvas.');}function init(){UI.$('techRefresh')?.addEventListener('click',render);UI.$('techForceSync')?.addEventListener('click',()=>DataSync.forceSync());UI.$('techSaveNotes')?.addEventListener('click',notes);UI.$('techDownloadSnapshot')?.addEventListener('click',()=>download(`empilhadores-snapshot-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(AppState.exportOperationalSnapshot(),null,2)));document.addEventListener('view:changed',e=>{if(e.detail.name==='tecnico')render();});}return{init,render};})();;
 document.addEventListener('DOMContentLoaded',async()=>{
   await SecurityApi.init();
   if(!SecurityApi.isServerMode()&&!SecurityApi.isAccountCloud())document.body.classList.add('local-test-mode');
   TabletManager.init();Auth.init();Operation.init();History.init();MyPallets.init();LoginAnimation.init();ProductionRequests.init();
-  SeleneIntegration.init();UsersAdmin.init();Reports.init();Audit.init();Dashboard.init();Notifications.init();
+  UsersAdmin.init();Reports.init();Audit.init();Dashboard.init();Notifications.init();
   DataSync.init();DataTools.init();TechnicalPanel.init()
   UI.$('menuButton').addEventListener('click',UI.openMenu);
   UI.$('closeMenu').addEventListener('click',UI.closeMenu);
